@@ -6,7 +6,7 @@ const QR = require('qrcode-generator');
 let isSea = false; try { isSea = require('node:sea').isSea(); } catch (e) {}
 const BASE = isSea ? path.dirname(process.execPath) : __dirname;
 const APP = path.join(BASE, 'app'), CFG = path.join(BASE, 'config.json');
-const VERSION = '1.0.1', HIDDEN = process.argv.includes('--hidden');
+const VERSION = '1.0.2', HIDDEN = process.argv.includes('--hidden');
 const PAGES = 'https://murat93000.github.io/iptv-vr/';
 const APP_FILES = ['index.html', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
@@ -18,7 +18,8 @@ cfg.ua = cfg.ua || 'VLC/3.0.20 LibVLC/3.0.20';
 const save = () => { try { fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)); } catch (e) {} };
 save();
 
-const state = { port: 0, tunnel: '', tunnelMsg: 'démarrage…', log: [] };
+const state = { seen: new Set(), port: 0, tunnel: '', tunnelMsg: 'démarrage…', log: [] };
+const mask = u => { try { const x = new URL(u); return x.host + x.pathname.replace(/^\/(live|movie|series)\/[^/]+\/[^/]+\//, '/$1/***/***/').replace(/[?&](username|password)=[^&]*/g, '').slice(0, 70) + (x.search ? '?…' : ''); } catch (e) { return '?'; } };
 const log = m => { const l = new Date().toLocaleTimeString('fr-FR') + '  ' + m; state.log.push(l); if (state.log.length > 60) state.log.shift(); console.log(l); };
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon' };
@@ -51,7 +52,9 @@ async function proxy(req, res, u) {
   const ac = new AbortController(); res.on('close', () => ac.abort());
   let r;
   try { r = await fetch(target, { headers: h, redirect: 'follow', signal: ac.signal, method: req.method }); }
-  catch (e) { return send(502, 'origine injoignable : ' + e.message); }
+  catch (e) { if (e.name !== 'AbortError') log('✖ ' + mask(target) + ' → injoignable (' + e.message + (e.cause && e.cause.code ? ' / ' + e.cause.code : '') + ')'); return send(502, 'origine injoignable : ' + e.message); }
+  if (!r.ok || !/^video|^audio|mpegurl|octet-stream|mp2t|json|xml|text/i.test(r.headers.get('content-type') || '')) log((r.ok ? '⚠ ' : '✖ ') + r.status + ' ' + mask(target) + ' [' + (r.headers.get('content-type') || 'sans type') + ']');
+  else if (!state.seen.has(new URL(target).host + r.status)) { state.seen.add(new URL(target).host + r.status); log('✔ ' + r.status + ' ' + mask(target) + ' [' + (r.headers.get('content-type') || '') + ']'); }
   const out = { ...cors };
   for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (r.headers.get(k)) out[k] = r.headers.get(k);
   const ct = r.headers.get('content-type') || '';
