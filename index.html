@@ -363,7 +363,7 @@ html.tv .hero h2{font-size:56px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.6.5', APP_BUILD='2026-12-07 23:35';
+const APP_VERSION='1.6.6', APP_BUILD='2026-12-07 23:59';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1493,6 +1493,10 @@ const MODES={
   'p3dm':    {n:'2D→3D converti (moyen)',  g:'plane',s:'',p:0.015},
   'p3d2':    {n:'2D→3D converti (fort)',   g:'plane',s:'',p:0.020},
   'p3dc':    {n:'2D→3D incurvé (doux)',    g:'curve',s:'',p:0.010},
+  'q3d':     {n:'2D→3D stable (doux)',     g:'plane',s:'',p:0.012,q:1},
+  'q3dm':    {n:'2D→3D stable (moyen)',    g:'plane',s:'',p:0.020,q:1},
+  'q3d2':    {n:'2D→3D stable (fort)',     g:'plane',s:'',p:0.030,q:1},
+  'q3dc':    {n:'2D→3D stable incurvé',    g:'curve',s:'',p:0.012,q:1},
   'flat-sbs':{n:'3D côte à côte (plat)',   g:'plane',s:'sbs'},
   'flat-tb': {n:'3D haut/bas (plat)',      g:'plane',s:'tb'},
   '180':     {n:'VR 180° (2D)',            g:'s180', s:''},
@@ -1533,6 +1537,8 @@ function initThree(){
   document.body.appendChild(renderer.domElement);
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x05060a);
   camera=new THREE.PerspectiveCamera(70,1,0.05,1000);
+  depthTex=new THREE.DataTexture(new Uint8Array(DW*DH*4).fill(128),DW,DH,THREE.RGBAFormat);
+  depthTex.minFilter=depthTex.magFilter=THREE.LinearFilter; depthTex.generateMipmaps=false; depthTex.needsUpdate=true;
   vtex=new THREE.VideoTexture(video);
   vtex.minFilter=THREE.LinearFilter; vtex.magFilter=THREE.LinearFilter;
   vtex.generateMipmaps=false; vtex.encoding=THREE.sRGBEncoding;
@@ -1560,6 +1566,38 @@ function initThree(){
     line.scale.z=3; ct.add(line); ct.userData.line=line; scene.add(ct); ctrls.push(ct);
   }
 }
+/* --- méthode « stable » : carte de profondeur basse résolution, lissée dans le temps, centrée --- */
+const DW=32, DH=18;
+let depthTex=null;
+const dCan=document.createElement('canvas'); dCan.width=DW; dCan.height=DH;
+const dCtx=dCan.getContext('2d',{willReadFrequently:true});
+const dCur=new Float32Array(DW*DH), dPrevL=new Float32Array(DW*DH), dL=new Float32Array(DW*DH), dB=new Float32Array(DW*DH);
+let dNext=0, dHave=false;
+function blur3(src,dst){
+  for(let y=0;y<DH;y++)for(let x=0;x<DW;x++){
+    let t=0,n=0; for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){ const xx=x+i,yy=y+j; if(xx<0||yy<0||xx>=DW||yy>=DH) continue; t+=src[yy*DW+xx]; n++; }
+    dst[y*DW+x]=t/n;
+  }
+}
+function updateDepth(now){
+  if(now<dNext||!video.videoWidth) return; dNext=now+90;
+  try{ dCtx.drawImage(video,0,0,DW,DH); }catch(e){ return; }
+  let id; try{ id=dCtx.getImageData(0,0,DW,DH).data; }catch(e){ return; }
+  let cut=0;
+  for(let i=0;i<DW*DH;i++){ const l=(id[i*4]*0.299+id[i*4+1]*0.587+id[i*4+2]*0.114)/255; dL[i]=l; cut+=Math.abs(l-dPrevL[i]); dPrevL[i]=l; }
+  cut/=DW*DH; const fast=!dHave||cut>0.12; dHave=true;
+  blur3(dL,dB); blur3(dB,dL);
+  let mn=1,mx=0; for(let i=0;i<dL.length;i++){ if(dL[i]<mn) mn=dL[i]; if(dL[i]>mx) mx=dL[i]; }
+  const rg=Math.max(0.08,mx-mn); let mean=0;
+  for(let y=0;y<DH;y++)for(let x=0;x<DW;x++){ const i=y*DW+x; const raw=0.65*(y/(DH-1))+0.35*((dL[i]-mn)/rg); dB[i]=raw; mean+=raw; }
+  mean/=DW*DH; const a=fast?0.7:0.1, data=depthTex.image.data; // l'écran reste au centre du relief : profondeur moyenne = 0
+  for(let y=0;y<DH;y++)for(let x=0;x<DW;x++){
+    const i=y*DW+x; dCur[i]+=a*((dB[i]-mean)-dCur[i]);
+    const v=Math.max(0,Math.min(255,Math.round(128+dCur[i]*255))), o=((DH-1-y)*DW+x)*4;
+    data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255;
+  }
+  depthTex.needsUpdate=true;
+}
 function buildScreen(){
   while(group.children.length){ const m=group.children[0]; group.remove(m); m.geometry.dispose(); m.material.dispose(); }
   const M=MODES[store.mode];
@@ -1583,10 +1621,13 @@ function buildScreen(){
       uv.needsUpdate=true;
     }
     const mat=M.p?new THREE.ShaderMaterial({
-      uniforms:{map:{value:vtex},sgn:{value:eye===1?-1:1},k:{value:M.p}},
+      uniforms:{map:{value:vtex},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p}},
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       // profondeur estimée : bas de l'image = proche, zones claires/détaillées floutées = plus proches ; décalage horizontal opposé par œil
-      fragmentShader:'uniform sampler2D map;uniform float sgn;uniform float k;varying vec2 vUv;'
+      fragmentShader:M.q?('uniform sampler2D map;uniform sampler2D dmap;uniform float sgn;uniform float k;varying vec2 vUv;'
+        +'void main(){float d=texture2D(dmap,vUv).r-128.0/255.0;float sh=-sgn*k*d;'
+        +'gl_FragColor=vec4(texture2D(map,vec2(clamp(vUv.x+sh,0.0,1.0),vUv.y)).rgb,1.0);}'):
+'uniform sampler2D map;uniform float sgn;uniform float k;varying vec2 vUv;'
         +'float L(vec2 p){vec3 c=texture2D(map,clamp(p,0.0,1.0)).rgb;return dot(c,vec3(.299,.587,.114));}'
         +'void main(){float a=0.07;float b=0.0;'
         +'b+=L(vUv+vec2(a,0.))+L(vUv-vec2(a,0.))+L(vUv+vec2(0.,a*1.8))+L(vUv-vec2(0.,a*1.8))+L(vUv+vec2(a,a)*1.6)+L(vUv-vec2(a,a)*1.6)+L(vUv+vec2(a,-a)*1.6)+L(vUv-vec2(a,-a)*1.6)+L(vUv)*2.0;b/=10.0;'
@@ -1649,12 +1690,12 @@ function drawPanel(){
   });
   x.textAlign='left';
   // 2e rangée : avance/recul, hauteur et taille de l'écran, fond réel
-  const B2=[['bk','⏪ 10 s'],['fw','10 s ⏩'],['sup','Écran ▲'],['sdn','Écran ▼'],['smin','Taille −'],['splus','Taille +'],['pt',store.pt?'Réel : oui':'Réel : non']];
+  const B2=[['bk','⏪ 10 s'],['fw','10 s ⏩'],['sup','Écran ▲'],['sdn','Écran ▼'],['smin','Taille −'],['splus','Taille +'],['alg',MODES[store.mode].q?'Méthode B':'Méthode A'],['pt',store.pt?'Réel : oui':'Réel : non']];
   const bw2=(PW-56-gap*(B2.length-1))/B2.length;
   B2.forEach((b,i)=>{
     const o={id:b[0],x:28+i*(bw2+gap),y:174,w:bw2,h:62}; ui.btns.push(o);
     rr(x,o.x,o.y,o.w,o.h,14,ui.hover===o.id?'#3b6cff':'#151b2b');
-    x.fillStyle=(b[0]==='bk'||b[0]==='fw')&&!timeline()?'#5b6580':'#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(b[1],o.x+o.w/2,o.y+o.h/2);
+    x.fillStyle=(b[0]==='bk'||b[0]==='fw')&&!timeline()?'#5b6580':'#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText(b[1],o.x+o.w/2,o.y+o.h/2);
   });
   x.textAlign='left';
   // barre de progression (films / séries)
@@ -1754,7 +1795,8 @@ function act(id){
   else if(id==='fav'){ if(vodCtx) toggleList(vodCtx.favKey); else if(current) toggleFav(current.url); }
   else if(id==='mute') toggleMute();
   else if(id==='mode') setMode(modeKeys[(modeKeys.indexOf(store.mode)+1)%modeKeys.length]);
-  else if(id==='d3'){ const cyc=MODES[store.mode].g==='curve'?['curved','p3dc']:['flat','p3d','p3dm','p3d2']; const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
+  else if(id==='alg'){ const sw={p3d:'q3d',p3dm:'q3dm',p3d2:'q3d2',p3dc:'q3dc',q3d:'p3d',q3dm:'p3dm',q3d2:'p3d2',q3dc:'p3dc'}; setMode(sw[store.mode]||'q3dm'); }
+  else if(id==='d3'){ const Q=!!MODES[store.mode].q; const cyc=MODES[store.mode].g==='curve'?(Q?['curved','q3dc']:['curved','p3dc']):(Q?['flat','q3d','q3dm','q3d2']:['flat','p3d','p3dm','p3d2']); const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
   else if(id==='bk') seekBy(-10);
   else if(id==='fw') seekBy(10);
   else if(id==='sup'){ screenY=clamp(screenY+0.15,-3,8); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
@@ -1813,7 +1855,7 @@ function pollInput(){
   if(rebuild&&MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen();
 }
 function loop(){
-  pollInput(); grabMove();
+  pollInput(); grabMove(); if(MODES[store.mode].q) updateDepth(performance.now());
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
   else if(hud.visible&&performance.now()>(ui.hudNext||0)){ ui.hudNext=performance.now()+500; hudDraw(); }
