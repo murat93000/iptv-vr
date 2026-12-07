@@ -6,7 +6,7 @@ const QR = require('qrcode-generator');
 let isSea = false; try { isSea = require('node:sea').isSea(); } catch (e) {}
 const BASE = isSea ? path.dirname(process.execPath) : __dirname;
 const APP = path.join(BASE, 'app'), CFG = path.join(BASE, 'config.json');
-const VERSION = '1.0.0', HIDDEN = process.argv.includes('--hidden');
+const VERSION = '1.0.1', HIDDEN = process.argv.includes('--hidden');
 const PAGES = 'https://murat93000.github.io/iptv-vr/';
 const APP_FILES = ['index.html', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
@@ -112,7 +112,7 @@ load();setInterval(load,2500);
 function api(req, res, u) {
   const json = o => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (u.pathname === '/__api/state') {
-    const local = 'http://localhost:' + state.port + '/';
+    const local = 'http://127.0.0.1:' + state.port + '/';
     return json({ local, lan: lanIPs().map(i => 'http://' + i + ':' + state.port + '/?k=' + cfg.token), tunnel: state.tunnel, tunnelLink: state.tunnel ? state.tunnel + '/?k=' + cfg.token : '', tunnelMsg: state.tunnelMsg, startup: startupOn(), log: state.log, version: VERSION });
   }
   if (u.pathname === '/__api/qr') { const q = QR(0, 'M'); q.addData(u.searchParams.get('t') || ''); q.make(); res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(q.createSvgTag(4)); }
@@ -174,13 +174,19 @@ async function updateApp() {
   log(n ? 'Application mise à jour (' + n + ' fichiers)' : 'Application : version locale utilisée (pas de connexion à GitHub)');
 }
 
-function listen(p, tries) {
-  server.once('error', e => { if (e.code === 'EADDRINUSE' && tries > 0) listen(p + 1, tries - 1); else { log('Impossible de démarrer : ' + e.message); process.exit(1); } });
-  server.listen(p, '0.0.0.0', () => {
+function listen(p, tries, host) {
+  host = host || '::'; // double pile IPv4+IPv6 : « localhost » et 127.0.0.1 tombent sur le même serveur, et un autre programme sur le port est détecté
+  server.once('error', e => {
+    if ((e.code === 'EAFNOSUPPORT' || e.code === 'EADDRNOTAVAIL') && host === '::') listen(p, tries, '0.0.0.0');
+    else if (e.code === 'EADDRINUSE' && tries > 0) { log('Port ' + p + ' déjà utilisé par un autre programme, essai du ' + (p + 1)); listen(p + 1, tries - 1, host); }
+    else { log('Impossible de démarrer : ' + e.message); process.exit(1); }
+  });
+  server.listen(p, host, () => {
+    if (state.port) return; // une seule fois (relances sur un autre port/adresse)
     state.port = p; if (p !== cfg.port) { cfg.port = p; save(); }
-    log('Serveur prêt : http://localhost:' + p + '/');
+    log('Serveur prêt : http://127.0.0.1:' + p + '/');
     startTunnel();
-    if (!HIDDEN && process.platform === 'win32') cp.exec('start "" "http://localhost:' + p + (firstRun ? '/__status' : '/') + '"');
+    if (!HIDDEN && process.platform === 'win32') cp.exec('start "" "http://127.0.0.1:' + p + (firstRun ? '/__status' : '/') + '"');
   });
 }
 (async () => { try { await updateApp(); } catch (e) {} listen(cfg.port, 10); })();
