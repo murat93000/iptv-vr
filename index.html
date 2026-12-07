@@ -363,7 +363,7 @@ html.tv .hero h2{font-size:56px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.7.2', APP_BUILD='2026-12-08 01:15';
+const APP_VERSION='1.7.3', APP_BUILD='2026-12-08 01:45';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -376,6 +376,7 @@ const store={
   pstream:localStorage.getItem('pstream')==='1',
   mode:localStorage.getItem('mode')||'flat',
   pt:!!localStorage.getItem('pt'),
+  nDev:localStorage.getItem('nDev')||'auto',
   ui:localStorage.getItem('ui')||'auto',
   engine:localStorage.getItem('engine')||'auto'
 };
@@ -1614,48 +1615,75 @@ const NSIZES=[[252,140],[196,112],[154,84]]; let nSz=0, nSlow=0, nCutWait=true; 
 const nDisp=new Float32Array(DW*DH);
 const nCur=new Float32Array(DW*DH), nCan=document.createElement('canvas'); nCan.width=252; nCan.height=140;
 const nCtx=nCan.getContext('2d',{willReadFrequently:true});
-async function loadNeural(){
+// Tout le calcul de l'IA se fait dans un Worker : la page (et l'affichage du casque) n'est plus bloquée pendant l'analyse.
+const NEURAL_WORKER=`
+let pipe=null,RI=null;
+self.onmessage=async e=>{
+  const m=e.data;
+  if(m.t==='init'){
+    try{
+      const T=await import(m.lib); T.env.allowLocalModels=false;
+      let last=null;
+      for(const [device,dtype] of m.tries){
+        try{ pipe=await T.pipeline('depth-estimation',m.model,{device,dtype}); RI=T.RawImage; self.postMessage({t:'ready',dev:device+'/'+dtype}); return; }
+        catch(err){ last=err; pipe=null; }
+      }
+      throw last||new Error('modele indisponible');
+    }catch(err){ self.postMessage({t:'error',msg:String(err&&err.message||err)}); }
+  }else if(m.t==='frame'){
+    try{
+      try{ const ip=pipe.processor; ip.size={width:m.sw,height:m.sh}; }catch(e2){}
+      const img=new RI(new Uint8ClampedArray(m.buf),m.w,m.h,4);
+      const out=await pipe(img), dm=out.depth, W=dm.width, H=dm.height, ch=dm.channels||Math.round(dm.data.length/(W*H))||1, src=dm.data, DW=m.DW, DH=m.DH;
+      const f=new Float32Array(DW*DH);
+      for(let y=0;y<DH;y++){ const y0=Math.floor(y*H/DH), y1=Math.max(y0+1,Math.floor((y+1)*H/DH));
+        for(let x=0;x<DW;x++){ const x0=Math.floor(x*W/DW), x1=Math.max(x0+1,Math.floor((x+1)*W/DW)); let t=0,n=0;
+          for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){ t+=src[(j*W+i)*ch]; n++; }
+          f[y*DW+x]=t/n/255; } }
+      try{ if(out.predicted_depth&&out.predicted_depth.dispose) out.predicted_depth.dispose(); }catch(e3){}
+      self.postMessage({t:'depth',data:f},[f.buffer]);
+    }catch(err){ self.postMessage({t:'error',msg:String(err&&err.message||err)}); }
+  }
+};`;
+let nWorker=null;
+function loadNeural(){
   if(nStatus==='loading'||nStatus==='ready') return;
   nStatus='loading'; nErr=''; hudShow('IA : chargement du modèle…','Première fois : télécharge ~30 Mo, patiente',8000); if(ui.open) drawPanel();
   try{
-    if(window.__fakeNeural){ nPipe=window.__fakeNeural; nRaw={fromCanvas:c=>c}; nDev='test'; nStatus='ready'; return; }
-    const T=await import(NEURAL_LIB); T.env.allowLocalModels=false;
-    try{ T.env.backends.onnx.wasm.proxy=true; }catch(e){}
-    const tries=navigator.gpu?[['webgpu','fp16'],['webgpu','fp32'],['wasm','q8']]:[['wasm','q8']];
-    let last=null;
-    for(const [device,dtype] of tries){
-      try{ nPipe=await T.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{device,dtype}); nDev=device+'/'+dtype; last=null; break; }
-      catch(e){ last=e; nPipe=null; }
-    }
-    if(!nPipe) throw last||new Error('modèle indisponible');
-    try{ const ip=nPipe.processor; ip.size={width:252,height:140}; ip.keep_aspect_ratio=false; ip.ensure_multiple_of=14; }catch(e){} // analyse en petit (la carte finale ne fait que 64×36)
-    nRaw=T.RawImage; nStatus='ready'; hudShow('IA prête','Profondeur : '+nDev,4000);
+    if(nWorker){ nWorker.terminate(); nWorker=null; }
+    nWorker=new Worker(URL.createObjectURL(new Blob([NEURAL_WORKER],{type:'text/javascript'})),{type:'module'});
+    const w=nWorker;
+    w.onerror=e=>{ nStatus='error'; nErr=String(e.message||'worker'); nBusy=false; hudShow('IA indisponible',clip(nErr,60),8000); if(ui.open) drawPanel(); };
+    w.onmessage=e=>{
+      const m=e.data;
+      if(m.t==='ready'){ nDev=m.dev; nStatus='ready'; hudShow('IA prête','Profondeur : '+nDev,4000); if(ui.open) drawPanel(); }
+      else if(m.t==='error'){ nErr=m.msg; if(nStatus==='loading'){ nStatus='error'; hudShow('IA indisponible',clip(nErr,60),8000); } else { nStatus='error'; hudShow('IA arrêtée',clip(nErr,60),6000); } nBusy=false; if(ui.open) drawPanel(); }
+      else if(m.t==='depth') neuralDone(m.data);
+    };
+    const gpu=navigator.gpu&&store.nDev!=='cpu';
+    w.postMessage({t:'init',lib:NEURAL_LIB,model:'onnx-community/depth-anything-v2-small',tries:gpu?[['webgpu','fp16'],['webgpu','fp32'],['wasm','q8']]:[['wasm','q8']]});
   }catch(e){ nStatus='error'; nErr=String(e&&e.message||e); hudShow('IA indisponible',clip(nErr,60),8000); }
-  if(ui.open) drawPanel();
 }
-async function neuralStep(now){
+let nTIn=0;
+function neuralStep(now){
   if(nStatus!=='ready'||nBusy||now<nNext||!video.videoWidth||video.readyState<2||video.paused) return;
-  nBusy=true; const tIn=performance.now(); nLast=tIn;
   try{
     nCtx.drawImage(video,0,0,nCan.width,nCan.height);
-    try{ const ip=nPipe.processor; ip.size={width:NSIZES[nSz][0],height:NSIZES[nSz][1]}; }catch(e){}
-    const out=await nPipe(nRaw.fromCanvas(nCan)), dm=out.depth;
-    const W=dm.width, H=dm.height, ch=dm.channels||Math.round(dm.data.length/(W*H))||1, src=dm.data;
-    // réduit en DW×DH (moyenne par case), recentre sur 0, lisse dans le temps
-    const tmp=nTmp; let mean=0;
-    for(let y=0;y<DH;y++){ const y0=Math.floor(y*H/DH), y1=Math.max(y0+1,Math.floor((y+1)*H/DH));
-      for(let x=0;x<DW;x++){ const x0=Math.floor(x*W/DW), x1=Math.max(x0+1,Math.floor((x+1)*W/DW)); let t=0,n=0;
-        for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){ t+=src[(j*W+i)*ch]; n++; }
-        const v=t/n/255; tmp[y*DW+x]=v; mean+=v; } }
-    mean/=DW*DH; let chg=0; for(let i=0;i<tmp.length;i++) chg+=Math.abs((tmp[i]-mean)-nCur[i]); chg/=tmp.length;
-    const cut=!nHave||chg>0.18, a=cut?0.8:0.4;
-    for(let i=0;i<tmp.length;i++){ nCur[i]+=a*((tmp[i]-mean)-nCur[i]); if(cut&&!nHave) nDisp[i]=nCur[i]; }
-    nHave=true; nCnt++; nMs=nMs*0.7+(performance.now()-tIn)*0.3; nCutWait=false;
-    try{ if(out.predicted_depth&&out.predicted_depth.dispose) out.predicted_depth.dispose(); }catch(e){}
-    if(nMs>420){ if(++nSlow>=3&&nSz<NSIZES.length-1){ nSz++; nSlow=0; } } else nSlow=0;
-    if(now-nT0>2000){ nHz=nCnt*1000/(now-nT0); nCnt=0; nT0=now; }
-  }catch(e){ nErr=String(e&&e.message||e); nStatus='error'; hudShow('IA arrêtée',clip(nErr,60),6000); }
-  nBusy=false; nNext=Math.max(nNext>performance.now()+NEURAL_GAP?nNext:0,performance.now()+Math.max(NEURAL_GAP,nMs*3));
+    const id=nCtx.getImageData(0,0,nCan.width,nCan.height);
+    nBusy=true; nTIn=performance.now(); nLast=nTIn;
+    nWorker.postMessage({t:'frame',buf:id.data.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW,DH},[id.data.buffer]);
+  }catch(e){ nBusy=false; }
+}
+function neuralDone(f){
+  const tmp=f; let mean=0; for(let i=0;i<tmp.length;i++) mean+=tmp[i]; mean/=tmp.length;
+  let chg=0; for(let i=0;i<tmp.length;i++) chg+=Math.abs((tmp[i]-mean)-nCur[i]); chg/=tmp.length;
+  const cut=!nHave||chg>0.18, a=cut?0.8:0.4;
+  for(let i=0;i<tmp.length;i++){ nCur[i]+=a*((tmp[i]-mean)-nCur[i]); if(cut&&!nHave) nDisp[i]=nCur[i]; }
+  nHave=true; nCnt++; nCutWait=false; const now=performance.now();
+  nMs=nMs*0.7+(now-nTIn)*0.3;
+  if(nMs>420){ if(++nSlow>=3&&nSz<NSIZES.length-1){ nSz++; nSlow=0; } } else nSlow=0;
+  if(now-nT0>2000){ nHz=nCnt*1000/(now-nT0); nCnt=0; nT0=now; }
+  nBusy=false; nNext=Math.max(nNext>now+NEURAL_GAP?nNext:0,now+Math.max(NEURAL_GAP,nMs*3));
 }
 // à chaque image : la profondeur affichée glisse vers la dernière analyse (pas de saccade entre deux analyses)
 video.addEventListener('loadstart',()=>{ nCutWait=true; nNext=performance.now()+2500; });
@@ -1665,7 +1693,6 @@ function neuralEase(){
     const v=Math.max(0,Math.min(255,Math.round(128+nDisp[i]*255))), o=((DH-1-y)*DW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
   nTex.needsUpdate=true;
 }
-const nTmp=new Float32Array(DW*DH);
 function buildScreen(){
   while(group.children.length){ const m=group.children[0]; group.remove(m); m.geometry.dispose(); m.material.dispose(); }
   const M=MODES[store.mode];
@@ -1769,6 +1796,7 @@ function drawPanel(){
   // barre de progression (films / séries)
   const tl=timeline(), hasSeek=!!tl;
   { const o={id:'seek',x:150,y:252,w:PW-300,h:34}; if(hasSeek) ui.btns.push(o); drawBar(x,o.x,o.y+17,o.w,18,14,24,ui.hover==='seek'); }
+  if(MODES[store.mode].q===2){ const o={id:'iadev',x:PW-250,y:PH-62,w:222,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover==='iadev'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText('IA : '+(store.nDev==='cpu'?'processeur':'GPU auto')+' ⇄',o.x+o.w/2,o.y+o.h/2); x.textAlign='left'; }
   const items=vodCtx?(vodCtx.list||[]):view; const maxScroll=Math.max(0,items.length-PAGE); ui.scroll=clamp(ui.scroll,0,maxScroll);
   for(let r=0;r<PAGE;r++){
     const idx=ui.scroll+r, ch=items[idx]; if(!ch) break;
@@ -1867,6 +1895,7 @@ function act(id){
   else if(id==='mode') setMode(modeKeys[(modeKeys.indexOf(store.mode)+1)%modeKeys.length]);
   else if(id==='alg'){ const f=famOf(store.mode); setMode(f<0?FAM[1][1]:FAM[(f+1)%3][FAM[f].indexOf(store.mode)]); }
   else if(id==='d3'){ const f=Math.max(0,famOf(store.mode)); const cyc=MODES[store.mode].g==='curve'?['curved',FAM[f][3]]:['flat',FAM[f][0],FAM[f][1],FAM[f][2]]; const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
+  else if(id==='iadev'){ store.nDev=store.nDev==='cpu'?'auto':'cpu'; localStorage.setItem('nDev',store.nDev); nStatus='off'; nHave=false; nCutWait=true; nSz=0; loadNeural(); }
   else if(id==='bk') seekBy(-10);
   else if(id==='fw') seekBy(10);
   else if(id==='sup'){ screenY=clamp(screenY+0.15,-3,8); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
