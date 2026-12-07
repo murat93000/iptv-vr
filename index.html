@@ -363,7 +363,7 @@ html.tv .hero h2{font-size:56px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.6.6', APP_BUILD='2026-12-07 23:59';
+const APP_VERSION='1.7.0', APP_BUILD='2026-12-08 00:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1497,6 +1497,10 @@ const MODES={
   'q3dm':    {n:'2D→3D stable (moyen)',    g:'plane',s:'',p:0.020,q:1},
   'q3d2':    {n:'2D→3D stable (fort)',     g:'plane',s:'',p:0.030,q:1},
   'q3dc':    {n:'2D→3D stable incurvé',    g:'curve',s:'',p:0.012,q:1},
+  'n3d':     {n:'2D→3D IA (doux) ★test',    g:'plane',s:'',p:0.014,q:2},
+  'n3dm':    {n:'2D→3D IA (moyen) ★test',   g:'plane',s:'',p:0.022,q:2},
+  'n3d2':    {n:'2D→3D IA (fort) ★test',    g:'plane',s:'',p:0.032,q:2},
+  'n3dc':    {n:'2D→3D IA incurvé ★test',   g:'curve',s:'',p:0.014,q:2},
   'flat-sbs':{n:'3D côte à côte (plat)',   g:'plane',s:'sbs'},
   'flat-tb': {n:'3D haut/bas (plat)',      g:'plane',s:'tb'},
   '180':     {n:'VR 180° (2D)',            g:'s180', s:''},
@@ -1512,6 +1516,7 @@ $('#mode').onchange=e=>setMode(e.target.value);
 function setMode(k){
   store.mode=k; localStorage.setItem('mode',k); $('#mode').value=k;
   if(renderer){ buildScreen(); if(ui.open) drawPanel(); } hudShow(MODES[k].n);
+  if(MODES[k].q===2&&renderer) loadNeural();
 }
 
 let gridObj=null, xrAR=false, restartVR=false;
@@ -1537,6 +1542,8 @@ function initThree(){
   document.body.appendChild(renderer.domElement);
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x05060a);
   camera=new THREE.PerspectiveCamera(70,1,0.05,1000);
+  nTex=new THREE.DataTexture(new Uint8Array(DW*DH*4).fill(128),DW,DH,THREE.RGBAFormat);
+  nTex.minFilter=nTex.magFilter=THREE.LinearFilter; nTex.generateMipmaps=false; nTex.needsUpdate=true;
   depthTex=new THREE.DataTexture(new Uint8Array(DW*DH*4).fill(128),DW,DH,THREE.RGBAFormat);
   depthTex.minFilter=depthTex.magFilter=THREE.LinearFilter; depthTex.generateMipmaps=false; depthTex.needsUpdate=true;
   vtex=new THREE.VideoTexture(video);
@@ -1567,8 +1574,8 @@ function initThree(){
   }
 }
 /* --- méthode « stable » : carte de profondeur basse résolution, lissée dans le temps, centrée --- */
-const DW=32, DH=18;
-let depthTex=null;
+const DW=64, DH=36;
+let depthTex=null, nTex=null;
 const dCan=document.createElement('canvas'); dCan.width=DW; dCan.height=DH;
 const dCtx=dCan.getContext('2d',{willReadFrequently:true});
 const dCur=new Float32Array(DW*DH), dPrevL=new Float32Array(DW*DH), dL=new Float32Array(DW*DH), dB=new Float32Array(DW*DH);
@@ -1598,6 +1605,52 @@ function updateDepth(now){
   }
   depthTex.needsUpdate=true;
 }
+/* --- méthode C (IA, expérimentale) : réseau de neurones de profondeur (Depth Anything V2 small via transformers.js) --- */
+const NEURAL_LIB='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm';
+let nStatus='off', nPipe=null, nRaw=null, nDev='', nErr='', nBusy=false, nNext=0, nHave=false, nCnt=0, nT0=0, nHz=0;
+const nCur=new Float32Array(DW*DH), nCan=document.createElement('canvas'); nCan.width=252; nCan.height=140;
+const nCtx=nCan.getContext('2d',{willReadFrequently:true});
+async function loadNeural(){
+  if(nStatus==='loading'||nStatus==='ready') return;
+  nStatus='loading'; nErr=''; hudShow('IA : chargement du modèle…','Première fois : télécharge ~30 Mo, patiente',8000); if(ui.open) drawPanel();
+  try{
+    if(window.__fakeNeural){ nPipe=window.__fakeNeural; nRaw={fromCanvas:c=>c}; nDev='test'; nStatus='ready'; return; }
+    const T=await import(NEURAL_LIB); T.env.allowLocalModels=false;
+    try{ T.env.backends.onnx.wasm.proxy=true; }catch(e){}
+    const tries=navigator.gpu?[['webgpu','fp16'],['webgpu','fp32'],['wasm','q8']]:[['wasm','q8']];
+    let last=null;
+    for(const [device,dtype] of tries){
+      try{ nPipe=await T.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{device,dtype}); nDev=device+'/'+dtype; last=null; break; }
+      catch(e){ last=e; nPipe=null; }
+    }
+    if(!nPipe) throw last||new Error('modèle indisponible');
+    nRaw=T.RawImage; nStatus='ready'; hudShow('IA prête','Profondeur : '+nDev,4000);
+  }catch(e){ nStatus='error'; nErr=String(e&&e.message||e); hudShow('IA indisponible',clip(nErr,60),8000); }
+  if(ui.open) drawPanel();
+}
+async function neuralStep(now){
+  if(nStatus!=='ready'||nBusy||now<nNext||!video.videoWidth) return;
+  nBusy=true;
+  try{
+    nCtx.drawImage(video,0,0,nCan.width,nCan.height);
+    const out=await nPipe(nRaw.fromCanvas(nCan)), dm=out.depth;
+    const W=dm.width, H=dm.height, ch=dm.channels||Math.round(dm.data.length/(W*H))||1, src=dm.data;
+    // réduit en DW×DH (moyenne par case), recentre sur 0, lisse dans le temps
+    const tmp=nTmp; let mean=0;
+    for(let y=0;y<DH;y++){ const y0=Math.floor(y*H/DH), y1=Math.max(y0+1,Math.floor((y+1)*H/DH));
+      for(let x=0;x<DW;x++){ const x0=Math.floor(x*W/DW), x1=Math.max(x0+1,Math.floor((x+1)*W/DW)); let t=0,n=0;
+        for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){ t+=src[(j*W+i)*ch]; n++; }
+        const v=t/n/255; tmp[y*DW+x]=v; mean+=v; } }
+    mean/=DW*DH; let chg=0; for(let i=0;i<tmp.length;i++) chg+=Math.abs((tmp[i]-mean)-nCur[i]); chg/=tmp.length;
+    const a=!nHave||chg>0.18?0.8:0.35; nHave=true; const data=nTex.image.data;
+    for(let y=0;y<DH;y++)for(let x=0;x<DW;x++){ const i=y*DW+x; nCur[i]+=a*((tmp[i]-mean)-nCur[i]);
+      const v=Math.max(0,Math.min(255,Math.round(128+nCur[i]*255))), o=((DH-1-y)*DW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
+    nTex.needsUpdate=true; nCnt++;
+    if(now-nT0>2000){ nHz=nCnt*1000/(now-nT0); nCnt=0; nT0=now; }
+  }catch(e){ nErr=String(e&&e.message||e); nStatus='error'; hudShow('IA arrêtée',clip(nErr,60),6000); }
+  nBusy=false; nNext=performance.now()+20;
+}
+const nTmp=new Float32Array(DW*DH);
 function buildScreen(){
   while(group.children.length){ const m=group.children[0]; group.remove(m); m.geometry.dispose(); m.material.dispose(); }
   const M=MODES[store.mode];
@@ -1678,7 +1731,7 @@ function drawPanel(){
   x.fillStyle='#fff'; x.font='600 40px system-ui,sans-serif'; x.fillText(clip(vodCtx?vodCtx.name:(current?current.name:'Aucune chaîne'),30),28,38);
   const np=!vodCtx&&current&&curProg(current);
   x.fillStyle='#9aa4bd'; x.font='27px system-ui,sans-serif'; x.fillText(clip(vodCtx?(vodCtx.sub||fmtDur(video.currentTime)+' / '+fmtDur(video.duration)):(np?np.p[2]:'Choisis une chaîne ci-dessous'),44),28,80);
-  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillText('v'+APP_VERSION,PW-28,PH-18); x.textAlign='left';
+  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillText('v'+APP_VERSION,PW-28,PH-18); if(MODES[store.mode].q===2){ x.textAlign='left'; x.fillStyle=nStatus==='error'?'#ff6b73':'#7aa2ff'; x.fillText(nStatus==='ready'?'IA '+nDev+' · '+nHz.toFixed(1)+'/s':(nStatus==='loading'?'IA : chargement…':(nStatus==='error'?'IA : '+clip(nErr,60):'IA')),28,PH-18); } x.textAlign='left';
   ui.btns=[];
   const B=[['prev','◀ Préc.'],['play',video.paused?'▶ Lire':'❚❚ Pause'],['next','Suiv. ▶'],['fav',(vodCtx?mylist.has(vodCtx.favKey):(current&&favs.has(current.url)))?'★ Fav':'☆ Fav'],['mute',video.muted?'Muet':'Son'],['mode','Mode'],['d3','2D→3D'],['exit','Quitter']];
   const gap=8, bw=(PW-56-gap*(B.length-1))/B.length;
@@ -1690,7 +1743,7 @@ function drawPanel(){
   });
   x.textAlign='left';
   // 2e rangée : avance/recul, hauteur et taille de l'écran, fond réel
-  const B2=[['bk','⏪ 10 s'],['fw','10 s ⏩'],['sup','Écran ▲'],['sdn','Écran ▼'],['smin','Taille −'],['splus','Taille +'],['alg',MODES[store.mode].q?'Méthode B':'Méthode A'],['pt',store.pt?'Réel : oui':'Réel : non']];
+  const B2=[['bk','⏪ 10 s'],['fw','10 s ⏩'],['sup','Écran ▲'],['sdn','Écran ▼'],['smin','Taille −'],['splus','Taille +'],['alg',['Méthode A','Méthode B','Méthode C IA'][Math.max(0,famOf(store.mode))]],['pt',store.pt?'Réel : oui':'Réel : non']];
   const bw2=(PW-56-gap*(B2.length-1))/B2.length;
   B2.forEach((b,i)=>{
     const o={id:b[0],x:28+i*(bw2+gap),y:174,w:bw2,h:62}; ui.btns.push(o);
@@ -1788,6 +1841,8 @@ function onSelect(ct){
   if(!ui.open){ togglePanel(true); return; }
   if(hand==='left'&&ui.focusOn){ const id=focusId(); if(id) act(id); ui.until=performance.now()+20000; }
 }
+const FAM=[['p3d','p3dm','p3d2','p3dc'],['q3d','q3dm','q3d2','q3dc'],['n3d','n3dm','n3d2','n3dc']];
+const famOf=k=>FAM.findIndex(f=>f.includes(k));
 function act(id){
   if(id==='prev') step(-1);
   else if(id==='next') step(1);
@@ -1795,8 +1850,8 @@ function act(id){
   else if(id==='fav'){ if(vodCtx) toggleList(vodCtx.favKey); else if(current) toggleFav(current.url); }
   else if(id==='mute') toggleMute();
   else if(id==='mode') setMode(modeKeys[(modeKeys.indexOf(store.mode)+1)%modeKeys.length]);
-  else if(id==='alg'){ const sw={p3d:'q3d',p3dm:'q3dm',p3d2:'q3d2',p3dc:'q3dc',q3d:'p3d',q3dm:'p3dm',q3d2:'p3d2',q3dc:'p3dc'}; setMode(sw[store.mode]||'q3dm'); }
-  else if(id==='d3'){ const Q=!!MODES[store.mode].q; const cyc=MODES[store.mode].g==='curve'?(Q?['curved','q3dc']:['curved','p3dc']):(Q?['flat','q3d','q3dm','q3d2']:['flat','p3d','p3dm','p3d2']); const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
+  else if(id==='alg'){ const f=famOf(store.mode); setMode(f<0?FAM[1][1]:FAM[(f+1)%3][FAM[f].indexOf(store.mode)]); }
+  else if(id==='d3'){ const f=Math.max(0,famOf(store.mode)); const cyc=MODES[store.mode].g==='curve'?['curved',FAM[f][3]]:['flat',FAM[f][0],FAM[f][1],FAM[f][2]]; const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
   else if(id==='bk') seekBy(-10);
   else if(id==='fw') seekBy(10);
   else if(id==='sup'){ screenY=clamp(screenY+0.15,-3,8); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
@@ -1855,7 +1910,11 @@ function pollInput(){
   if(rebuild&&MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen();
 }
 function loop(){
-  pollInput(); grabMove(); if(MODES[store.mode].q) updateDepth(performance.now());
+  pollInput(); grabMove();
+  const Mq=MODES[store.mode].q;
+  if(Mq){ const now=performance.now(); updateDepth(now);
+    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave) tex=nTex; } }
+    for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap) m.material.uniforms.dmap.value=tex; }
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
   else if(hud.visible&&performance.now()>(ui.hudNext||0)){ ui.hudNext=performance.now()+500; hudDraw(); }
