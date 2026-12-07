@@ -363,7 +363,7 @@ html.tv .hero h2{font-size:56px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.7.1', APP_BUILD='2026-12-08 00:50';
+const APP_VERSION='1.7.2', APP_BUILD='2026-12-08 01:15';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1593,6 +1593,7 @@ function updateDepth(now){
   let cut=0;
   for(let i=0;i<DW*DH;i++){ const l=(id[i*4]*0.299+id[i*4+1]*0.587+id[i*4+2]*0.114)/255; dL[i]=l; cut+=Math.abs(l-dPrevL[i]); dPrevL[i]=l; }
   cut/=DW*DH; const fast=!dHave||cut>0.12; dHave=true;
+  if(cut>0.12){ nCutWait=true; if(now-nLast>700) nNext=Math.min(nNext,now+120); }
   blur3(dL,dB); blur3(dB,dL);
   let mn=1,mx=0; for(let i=0;i<dL.length;i++){ if(dL[i]<mn) mn=dL[i]; if(dL[i]>mx) mx=dL[i]; }
   const rg=Math.max(0.08,mx-mn); let mean=0;
@@ -1607,8 +1608,9 @@ function updateDepth(now){
 }
 /* --- méthode C (IA, expérimentale) : réseau de neurones de profondeur (Depth Anything V2 small via transformers.js) --- */
 const NEURAL_LIB='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm';
-let nStatus='off', nPipe=null, nRaw=null, nDev='', nErr='', nBusy=false, nNext=0, nHave=false, nCnt=0, nT0=0, nHz=0, nMs=0;
-const NEURAL_GAP=350; // pause entre deux analyses : laisse le casque respirer pour l'affichage
+let nLast=0, nStatus='off', nPipe=null, nRaw=null, nDev='', nErr='', nBusy=false, nNext=0, nHave=false, nCnt=0, nT0=0, nHz=0, nMs=0;
+const NEURAL_GAP=350; // pause mini entre deux analyses ; elle grandit si le casque peine (≤ 25 % de charge)
+const NSIZES=[[252,140],[196,112],[154,84]]; let nSz=0, nSlow=0, nCutWait=true; // nCutWait : changement de plan détecté, on garde la méthode B jusqu'à la prochaine analyse IA
 const nDisp=new Float32Array(DW*DH);
 const nCur=new Float32Array(DW*DH), nCan=document.createElement('canvas'); nCan.width=252; nCan.height=140;
 const nCtx=nCan.getContext('2d',{willReadFrequently:true});
@@ -1632,10 +1634,11 @@ async function loadNeural(){
   if(ui.open) drawPanel();
 }
 async function neuralStep(now){
-  if(nStatus!=='ready'||nBusy||now<nNext||!video.videoWidth) return;
-  nBusy=true; const tIn=performance.now();
+  if(nStatus!=='ready'||nBusy||now<nNext||!video.videoWidth||video.readyState<2||video.paused) return;
+  nBusy=true; const tIn=performance.now(); nLast=tIn;
   try{
     nCtx.drawImage(video,0,0,nCan.width,nCan.height);
+    try{ const ip=nPipe.processor; ip.size={width:NSIZES[nSz][0],height:NSIZES[nSz][1]}; }catch(e){}
     const out=await nPipe(nRaw.fromCanvas(nCan)), dm=out.depth;
     const W=dm.width, H=dm.height, ch=dm.channels||Math.round(dm.data.length/(W*H))||1, src=dm.data;
     // réduit en DW×DH (moyenne par case), recentre sur 0, lisse dans le temps
@@ -1647,12 +1650,15 @@ async function neuralStep(now){
     mean/=DW*DH; let chg=0; for(let i=0;i<tmp.length;i++) chg+=Math.abs((tmp[i]-mean)-nCur[i]); chg/=tmp.length;
     const cut=!nHave||chg>0.18, a=cut?0.8:0.4;
     for(let i=0;i<tmp.length;i++){ nCur[i]+=a*((tmp[i]-mean)-nCur[i]); if(cut&&!nHave) nDisp[i]=nCur[i]; }
-    nHave=true; nCnt++; nMs=nMs*0.7+(performance.now()-tIn)*0.3;
+    nHave=true; nCnt++; nMs=nMs*0.7+(performance.now()-tIn)*0.3; nCutWait=false;
+    try{ if(out.predicted_depth&&out.predicted_depth.dispose) out.predicted_depth.dispose(); }catch(e){}
+    if(nMs>420){ if(++nSlow>=3&&nSz<NSIZES.length-1){ nSz++; nSlow=0; } } else nSlow=0;
     if(now-nT0>2000){ nHz=nCnt*1000/(now-nT0); nCnt=0; nT0=now; }
   }catch(e){ nErr=String(e&&e.message||e); nStatus='error'; hudShow('IA arrêtée',clip(nErr,60),6000); }
-  nBusy=false; nNext=performance.now()+NEURAL_GAP;
+  nBusy=false; nNext=Math.max(nNext>performance.now()+NEURAL_GAP?nNext:0,performance.now()+Math.max(NEURAL_GAP,nMs*3));
 }
 // à chaque image : la profondeur affichée glisse vers la dernière analyse (pas de saccade entre deux analyses)
+video.addEventListener('loadstart',()=>{ nCutWait=true; nNext=performance.now()+2500; });
 function neuralEase(){
   const data=nTex.image.data;
   for(let y=0;y<DH;y++)for(let x=0;x<DW;x++){ const i=y*DW+x; nDisp[i]+=0.18*(nCur[i]-nDisp[i]);
@@ -1740,7 +1746,7 @@ function drawPanel(){
   x.fillStyle='#fff'; x.font='600 40px system-ui,sans-serif'; x.fillText(clip(vodCtx?vodCtx.name:(current?current.name:'Aucune chaîne'),30),28,38);
   const np=!vodCtx&&current&&curProg(current);
   x.fillStyle='#9aa4bd'; x.font='27px system-ui,sans-serif'; x.fillText(clip(vodCtx?(vodCtx.sub||fmtDur(video.currentTime)+' / '+fmtDur(video.duration)):(np?np.p[2]:'Choisis une chaîne ci-dessous'),44),28,80);
-  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillText('v'+APP_VERSION,PW-28,PH-18); if(MODES[store.mode].q===2){ x.textAlign='left'; x.fillStyle=nStatus==='error'?'#ff6b73':'#7aa2ff'; x.fillText(nStatus==='ready'?'IA '+nDev+' · '+nHz.toFixed(1)+'/s · '+Math.round(nMs)+' ms':(nStatus==='loading'?'IA : chargement…':(nStatus==='error'?'IA : '+clip(nErr,60):'IA')),28,PH-18); } x.textAlign='left';
+  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillText('v'+APP_VERSION,PW-28,PH-18); if(MODES[store.mode].q===2){ x.textAlign='left'; x.fillStyle=nStatus==='error'?'#ff6b73':'#7aa2ff'; x.fillText(nStatus==='ready'?'IA '+nDev+' · '+nHz.toFixed(1)+'/s · '+Math.round(nMs)+' ms · '+NSIZES[nSz][0]+'px':(nStatus==='loading'?'IA : chargement…':(nStatus==='error'?'IA : '+clip(nErr,60):'IA')),28,PH-18); } x.textAlign='left';
   ui.btns=[];
   const B=[['prev','◀ Préc.'],['play',video.paused?'▶ Lire':'❚❚ Pause'],['next','Suiv. ▶'],['fav',(vodCtx?mylist.has(vodCtx.favKey):(current&&favs.has(current.url)))?'★ Fav':'☆ Fav'],['mute',video.muted?'Muet':'Son'],['mode','Mode'],['d3','2D→3D'],['exit','Quitter']];
   const gap=8, bw=(PW-56-gap*(B.length-1))/B.length;
@@ -1922,7 +1928,7 @@ function loop(){
   pollInput(); grabMove();
   const Mq=MODES[store.mode].q;
   if(Mq){ const now=performance.now(); updateDepth(now);
-    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); tex=nTex; } } }
+    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); if(!nCutWait) tex=nTex; } } }
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap) m.material.uniforms.dmap.value=tex; }
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
