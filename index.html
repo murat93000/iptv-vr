@@ -224,6 +224,17 @@ html.tv .hero h2{font-size:56px}
 #app.vod #epg{display:none}
 #seek{flex:1 1 160px;min-width:120px;padding:0;accent-color:#3b6cff;height:34px}
 #tcur{font-variant-numeric:tabular-nums;color:#aab3c8;white-space:nowrap}
+#cats{display:none;overflow:auto;flex:1;min-height:0}
+#side.cmode #cats{display:block}#side.cmode #list{display:none}
+#crumb{display:none;align-items:center;gap:8px}#side:not(.cmode) #crumb{display:flex}#cName{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#catbar{display:none}#side.cmode #catbar{display:flex}#catbar button{flex:1}
+.cat{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;background:none;border:0;border-bottom:1px solid #151a24;border-radius:0;color:inherit;text-align:left;font-size:15px;cursor:pointer;min-height:48px}
+.cat:hover,.cat:focus-visible{background:#161c2b}.cat.on{background:#1b2540}.cat.drag{opacity:.6;background:#233058}
+.cat .ic{width:22px;text-align:center;flex:none}.cat .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cat .n{color:#8a93ab;font-size:13px;flex:none}
+.dh{cursor:grab;color:#5b6580;touch-action:none;padding:8px 6px;user-select:none;flex:none;letter-spacing:-2px}
+.row .mv{font-size:17px;padding:6px;opacity:.55}.row:hover .mv{opacity:1}@media (pointer:coarse){.row .mv{opacity:1}}
+#fdList label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #151a24}
+html.tv .cat{font-size:20px;min-height:64px}
 </style>
 </head>
 <body>
@@ -249,11 +260,12 @@ html.tv .hero h2{font-size:56px}
   <aside id="side">
     <header><button id="btnHome" title="Accueil (Retour)">←</button><h1>IPTV · VR <small id="ver"></small></h1><button id="btnInstall" hidden>Installer</button><button id="btnAdd" class="primary">+ Playlist</button></header>
     <div class="tools">
-      <input id="search" type="search" placeholder="Rechercher une chaîne…" enterkeyhint="search">
-      <select id="group"><option value="">Tous les groupes</option></select>
-      <div class="tabs"><button data-tab="all" class="on">Toutes</button><button data-tab="fav">★ Favoris</button></div>
+      <input id="search" type="search" placeholder="Rechercher une catégorie…" enterkeyhint="search">
+      <div id="crumb"><button id="cBack" title="Retour aux catégories">← Catégories</button><b id="cName"></b><button id="cEdit" hidden title="Renommer / supprimer le dossier">✎</button></div>
+      <div id="catbar"><button id="newFolder">＋ Créer un dossier</button></div>
       <div id="count"></div>
     </div>
+    <div id="cats" aria-label="Catégories"></div>
     <div id="list" tabindex="0" role="listbox" aria-label="Chaînes"><div id="inner"></div></div>
   </aside>
   <main id="stage">
@@ -349,6 +361,17 @@ html.tv .hero h2{font-size:56px}
   <div id="pdMsg"></div>
   <div class="row2"><button id="pdDel" class="danger">Supprimer</button><button id="pdNoPin">Retirer le PIN</button><span class="sp"></span><button id="pdCancel">Annuler</button><button id="pdSave" class="primary">Enregistrer</button></div>
 </dialog>
+<dialog id="fdlg">
+  <h2>Ajouter à un dossier</h2><div id="fdName" style="color:#8a93ab;margin-bottom:8px"></div>
+  <div id="fdList"></div>
+  <div class="row2" style="margin-top:10px"><input id="fdNew" maxlength="30" autocomplete="off" placeholder="Nouveau dossier…" style="flex:1"><button id="fdAdd">Créer</button></div>
+  <div class="row2"><span class="sp"></span><button id="fdClose" class="primary">OK</button></div>
+</dialog>
+<dialog id="ndlg">
+  <h2 id="ndTitle">Nouveau dossier</h2>
+  <label style="display:grid;gap:4px">Nom<input id="ndName" maxlength="30" autocomplete="off" placeholder="ex. Sport favoris"></label>
+  <div class="row2" style="margin-top:12px"><button id="ndDel" class="danger" hidden>Supprimer le dossier</button><span class="sp"></span><button id="ndCancel">Annuler</button><button id="ndOk" class="primary">OK</button></div>
+</dialog>
 <dialog id="pindlg">
   <h2 id="pinTitle">Code PIN</h2>
   <div id="pinDots"></div>
@@ -363,7 +386,7 @@ html.tv .hero h2{font-size:56px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.8.0', APP_BUILD='2026-12-08 02:30';
+const APP_VERSION='1.9.0', APP_BUILD='2026-12-08 03:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -426,26 +449,67 @@ function parseM3U(text){
 }
 //#parser-end
 
-/* ---------- liste ---------- */
+/* ---------- liste : catégories d'abord, puis chaînes ; dossiers perso, ordre glissable ---------- */
+let folders=[], catOrder=[], sel={t:'all'}, side='cats', chMap=new Map(), catCnt=new Map();
+const saveFolders=()=>{ if(profile) jset(pk('folders'),folders); };
+const saveOrder=()=>{ if(profile) jset(pk('catorder'),catOrder); };
 function setGroups(){
-  const g=[...new Set(channels.map(c=>c.group))].sort((a,b)=>a.localeCompare(b));
-  $('#group').innerHTML='<option value="">Tous les groupes ('+g.length+')</option>'+g.map(x=>`<option>${esc(x)}</option>`).join('');
+  catCnt=new Map(); channels.forEach(c=>catCnt.set(c.group,(catCnt.get(c.group)||0)+1));
+  chMap=new Map(channels.map(c=>[c.url,c]));
+}
+function orderedKeys(){
+  const names=[...catCnt.keys()].sort((a,b)=>a.localeCompare(b));
+  const all=[...folders.map(f=>'f:'+f.id),...names.map(n=>'c:'+n)];
+  const idx=new Map(catOrder.map((k,i)=>[k,i]));
+  return all.map((k,i)=>[k,idx.has(k)?idx.get(k):1e6+i]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+}
+const selKey=()=>sel.t==='fav'?'fav':sel.t==='all'?'all':(sel.t==='folder'?'f:':'c:')+sel.key;
+function showCats(){
+  side='cats'; $('#side').classList.add('cmode'); $('#search').value=''; $('#search').placeholder='Rechercher une catégorie…'; renderCats();
+}
+function renderCats(){
+  const q=$('#search').value.trim().toLowerCase(), box=$('#cats'), sk=selKey();
+  const favN=channels.reduce((n,c)=>n+(favs.has(c.url)?1:0),0);
+  let h=q?'':`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
+  let shown=0;
+  for(const k of orderedKeys()){
+    const isF=k.startsWith('f:'); let name,n;
+    if(isF){ const f=folders.find(x=>x.id===k.slice(2)); if(!f) continue; name=f.name; n=f.urls.filter(u=>chMap.has(u)).length; } else { name=k.slice(2); n=catCnt.get(name); }
+    if(q&&!name.toLowerCase().includes(q)) continue;
+    shown++;
+    h+=`<button class="cat${sk===k?' on':''}" data-k="${esc(k)}">${q?'':'<span class="dh" title="Glisser pour changer l\'ordre">⋮⋮</span>'}<span class="ic">${isF?'📁':'▤'}</span><span class="nm">${esc(name)}</span><span class="n">${n}</span></button>`;
+  }
+  if(q&&!shown) h+=`<button class="cat" data-k="q"><span class="ic">🔍</span><span class="nm">Chercher « ${esc($('#search').value.trim())} » dans toutes les chaînes</span></button>`;
+  if(!channels.length) h+='<div id="empty">Aucune playlist. Choisis « + Playlist » pour en ajouter une.</div>';
+  box.innerHTML=h; $('#count').textContent=(orderedKeys().length)+' catégories'+(folders.length?' · '+folders.length+' dossier'+(folders.length>1?'s':''):'');
+}
+function openSel(t,key,keepQ){
+  const q=keepQ?$('#search').value:''; sel={t,key}; side='chans'; $('#side').classList.remove('cmode');
+  $('#search').value=q; $('#search').placeholder='Rechercher une chaîne…';
+  const f=t==='folder'?folders.find(x=>x.id===key):null;
+  $('#cName').textContent=t==='fav'?'★ Favoris':t==='all'?'Toutes les chaînes':t==='folder'?'📁 '+(f?f.name:''):key; $('#cEdit').hidden=t!=='folder';
+  applyFilter();
 }
 function applyFilter(){
-  const q=$('#search').value.trim().toLowerCase(), g=$('#group').value;
-  view=channels.filter(c=>(tab==='all'||favs.has(c.url))&&(!g||c.group===g)&&(!q||c.l.includes(q)));
+  if(side==='cats'){ renderCats(); return; }
+  const q=$('#search').value.trim().toLowerCase(); let base;
+  if(sel.t==='fav') base=channels.filter(c=>favs.has(c.url));
+  else if(sel.t==='cat') base=channels.filter(c=>c.group===sel.key);
+  else if(sel.t==='folder'){ const f=folders.find(x=>x.id===sel.key); base=f?f.urls.map(u=>chMap.get(u)).filter(Boolean):[]; }
+  else base=channels;
+  view=q?base.filter(c=>c.l.includes(q)):base;
   $('#count').textContent=view.length+' chaîne'+(view.length>1?'s':'');
   kbi=-1; list.scrollTop=0; renderList();
 }
 function renderList(){
-  if(!view.length){ inner.style.height='auto'; inner.innerHTML='<div id="empty">'+(channels.length?'Aucun résultat.':'Aucune playlist. Choisis « + Playlist » pour en ajouter une.')+'</div>'; return; }
-  const top=list.scrollTop,h=list.clientHeight||600;
+  if(!view.length){ inner.style.height='auto'; inner.innerHTML='<div id="empty">'+(channels.length?(sel.t==='folder'&&!$('#search').value?'Dossier vide : ajoute des chaînes avec le bouton 📁 de la liste.':'Aucun résultat.'):'Aucune playlist. Choisis « + Playlist » pour en ajouter une.')+'</div>'; return; }
+  const top=list.scrollTop,h=list.clientHeight||600, drag=sel.t==='folder'&&!$('#search').value.trim();
   const s=Math.max(0,Math.floor(top/ROW)-4), e=Math.min(view.length,Math.ceil((top+h)/ROW)+4);
   inner.style.height=view.length*ROW+'px';
   let html='';
   for(let i=s;i<e;i++){
     const c=view[i], np=curProg(c);
-    html+=`<div class="row${current&&current.url===c.url?' on':''}${i===kbi?' kb':''}" style="top:${i*ROW}px" data-i="${i}" role="option">${c.logo?`<img loading="lazy" src="${esc(c.logo)}" alt="" onerror="this.style.visibility='hidden'">`:'<i></i>'}<div class="t"><b>${esc(c.name)}</b><small>${esc(np?np.p[2]:c.group)}</small></div><span class="st" data-f="${i}">${favs.has(c.url)?'★':'☆'}</span></div>`;
+    html+=`<div class="row${current&&current.url===c.url?' on':''}${i===kbi?' kb':''}" style="top:${i*ROW}px" data-i="${i}" role="option">${drag?`<span class="dh" data-d="${i}" title="Glisser pour changer l'ordre">⋮⋮</span>`:''}${c.logo?`<img loading="lazy" src="${esc(c.logo)}" alt="" onerror="this.style.visibility='hidden'">`:'<i></i>'}<div class="t"><b>${esc(c.name)}</b><small>${esc(np?np.p[2]:c.group)}</small></div><span class="mv" data-m="${i}" title="Ajouter à un dossier">📁</span><span class="st" data-f="${i}">${favs.has(c.url)?'★':'☆'}</span></div>`;
   }
   inner.innerHTML=html;
 }
@@ -453,6 +517,8 @@ list.addEventListener('scroll',()=>requestAnimationFrame(renderList));
 window.addEventListener('resize',renderList);
 inner.addEventListener('click',e=>{
   const f=e.target.closest('[data-f]'); if(f){ toggleFav(view[+f.dataset.f].url); return; }
+  const m=e.target.closest('[data-m]'); if(m){ openFolderDlg(view[+m.dataset.m]); return; }
+  if(e.target.closest('[data-d]')) return;
   const r=e.target.closest('.row'); if(r){ kbi=+r.dataset.i; play(view[kbi]); }
 });
 list.addEventListener('focus',()=>{
@@ -469,14 +535,87 @@ function kbMove(d){
   kbi=clamp(kbi<0?0:kbi+d,0,view.length-1); ensureVisible(kbi); renderList();
 }
 let st; $('#search').addEventListener('input',()=>{clearTimeout(st);st=setTimeout(applyFilter,150)});
-$('#group').addEventListener('change',applyFilter);
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
-  tab=b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b)); applyFilter();
+$('#cats').addEventListener('click',e=>{
+  if(Date.now()<dragUntil) return;
+  const b=e.target.closest('.cat'); if(!b) return; const k=b.dataset.k;
+  if(k==='fav') openSel('fav'); else if(k==='all') openSel('all'); else if(k==='q') openSel('all',null,true);
+  else if(k.startsWith('f:')) openSel('folder',k.slice(2)); else openSel('cat',k.slice(2));
+  if(isTV||!matchMedia('(pointer:coarse)').matches) list.focus({preventScroll:true});
 });
+$('#cBack').onclick=()=>showCats();
+/* glisser pour réorganiser (souris, tactile) : catégories/dossiers et chaînes d'un dossier */
+let dragUntil=0, dragCat=null, dragRow=null;
+$('#cats').addEventListener('pointerdown',e=>{
+  const h=e.target.closest('.dh'); if(!h) return; const row=h.closest('.cat'); e.preventDefault();
+  dragCat=row; row.classList.add('drag'); $('#cats').setPointerCapture(e.pointerId);
+});
+$('#cats').addEventListener('pointermove',e=>{
+  if(!dragCat) return; const box=$('#cats'), r=box.getBoundingClientRect();
+  if(e.clientY<r.top+30) box.scrollTop-=12; else if(e.clientY>r.bottom-30) box.scrollTop+=12;
+  const el=document.elementFromPoint(r.left+20,Math.max(r.top+2,Math.min(r.bottom-2,e.clientY))), over=el&&el.closest('.cat');
+  if(!over||over===dragCat||!over.querySelector('.dh')) return;
+  const ob=over.getBoundingClientRect(); box.insertBefore(dragCat,e.clientY<ob.top+ob.height/2?over:over.nextSibling);
+});
+const endCatDrag=()=>{
+  if(!dragCat) return; dragCat.classList.remove('drag'); dragCat=null; dragUntil=Date.now()+300;
+  catOrder=[...$('#cats').querySelectorAll('.cat[data-k]')].map(x=>x.dataset.k).filter(k=>k.startsWith('f:')||k.startsWith('c:')); saveOrder();
+};
+$('#cats').addEventListener('pointerup',endCatDrag); $('#cats').addEventListener('pointercancel',endCatDrag);
+list.addEventListener('pointerdown',e=>{
+  const h=e.target.closest('[data-d]'); if(!h||sel.t!=='folder') return; e.preventDefault(); dragRow=+h.dataset.d; list.setPointerCapture(e.pointerId);
+});
+list.addEventListener('pointermove',e=>{
+  if(dragRow===null) return; const r=list.getBoundingClientRect();
+  if(e.clientY<r.top+40) list.scrollTop-=14; else if(e.clientY>r.bottom-40) list.scrollTop+=14;
+  const j=clamp(Math.floor((e.clientY-inner.getBoundingClientRect().top)/ROW),0,view.length-1);
+  if(j!==dragRow){ const [x]=view.splice(dragRow,1); view.splice(j,0,x); dragRow=j; kbi=-1; renderList(); }
+});
+const endRowDrag=()=>{
+  if(dragRow===null) return; dragRow=null; dragUntil=Date.now()+300;
+  const f=folders.find(x=>x.id===sel.key); if(f){ const rest=f.urls.filter(u=>!chMap.has(u)); f.urls=[...view.map(c=>c.url),...rest]; saveFolders(); }
+};
+list.addEventListener('pointerup',endRowDrag); list.addEventListener('pointercancel',endRowDrag);
+/* dossiers : création, ajout de chaînes, renommer / supprimer */
+const newId=()=>Math.random().toString(36).slice(2,9);
+let ndMode='new', ndTarget=null;
+function openNameDlg(mode,f,then){
+  ndMode=mode; ndTarget=f; $('#ndTitle').textContent=mode==='new'?'Nouveau dossier':'Dossier'; $('#ndName').value=f?f.name:''; $('#ndDel').hidden=mode==='new'; ndThen=then||null; $('#ndlg').showModal(); $('#ndName').focus();
+}
+let ndThen=null;
+$('#newFolder').onclick=()=>openNameDlg('new');
+$('#cEdit').onclick=()=>{ const f=folders.find(x=>x.id===sel.key); if(f) openNameDlg('edit',f); };
+$('#ndCancel').onclick=()=>$('#ndlg').close();
+$('#ndOk').onclick=()=>{
+  const n=$('#ndName').value.trim(); if(!n) return;
+  if(ndMode==='new'){ const f={id:newId(),name:n,urls:[]}; folders.push(f); saveFolders(); catOrder=[...catOrder.filter(k=>k!=='f:'+f.id)]; }
+  else if(ndTarget){ ndTarget.name=n; saveFolders(); if(sel.t==='folder'&&sel.key===ndTarget.id) $('#cName').textContent='📁 '+n; }
+  $('#ndlg').close(); if(side==='cats') renderCats();
+};
+$('#ndName').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#ndOk').click(); } });
+$('#ndDel').onclick=()=>{
+  if(!ndTarget||!confirm('Supprimer le dossier « '+ndTarget.name+' » ? Les chaînes restent dans leurs catégories.')) return;
+  folders=folders.filter(x=>x!==ndTarget); catOrder=catOrder.filter(k=>k!=='f:'+ndTarget.id); saveFolders(); saveOrder(); $('#ndlg').close(); showCats();
+};
+let fdCh=null;
+function drawFdList(){
+  $('#fdList').innerHTML=folders.length?folders.map(f=>`<label><input type="checkbox" data-f="${f.id}" ${f.urls.includes(fdCh.url)?'checked':''}> 📁 ${esc(f.name)} <small style="margin-left:auto;color:#8a93ab">${f.urls.length}</small></label>`).join(''):'<div style="color:#8a93ab;padding:8px 0">Aucun dossier pour l\'instant : crée le premier ci-dessous.</div>';
+}
+function openFolderDlg(c){ if(!c) return; fdCh=c; $('#fdName').textContent=c.name; $('#fdNew').value=''; drawFdList(); $('#fdlg').showModal(); }
+$('#fdList').addEventListener('change',e=>{
+  const id=e.target.dataset.f, f=folders.find(x=>x.id===id); if(!f||!fdCh) return;
+  if(e.target.checked){ if(!f.urls.includes(fdCh.url)) f.urls.push(fdCh.url); } else f.urls=f.urls.filter(u=>u!==fdCh.url);
+  saveFolders(); drawFdList();
+});
+$('#fdAdd').onclick=()=>{
+  const n=$('#fdNew').value.trim(); if(!n||!fdCh) return;
+  folders.push({id:newId(),name:n,urls:[fdCh.url]}); saveFolders(); $('#fdNew').value=''; drawFdList();
+};
+$('#fdNew').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#fdAdd').click(); } });
+$('#fdClose').onclick=()=>{ $('#fdlg').close(); if(side==='chans'&&sel.t==='folder') applyFilter(); else if(side==='cats') renderCats(); };
 function toggleFav(url){
   favs.has(url)?favs.delete(url):favs.add(url);
   if(profile) jset(pk('favs'),[...favs]);
-  tab==='fav'?applyFilter():renderList(); updateFavBtn(); if(renderer&&ui.open) drawPanel();
+  sel.t==='fav'&&side==='chans'?applyFilter():renderList(); if(side==='cats') renderCats(); updateFavBtn(); if(renderer&&ui.open) drawPanel();
 }
 function updateFavBtn(){ $('#btnFav').textContent=current&&favs.has(current.url)?'★':'☆'; }
 $('#btnFav').onclick=()=>{ if(current) toggleFav(current.url); };
@@ -1017,8 +1156,7 @@ function applyProfileFilter(){
   sv=kidRe?series.filter(m=>okName(m.cat)&&okName(m.name)):series;
   movById.clear(); serById.clear(); mv.forEach(m=>movById.set(m.id,m)); sv.forEach(s=>serById.set(s.id,s));
   hc=null; sortCache={}; infoCache.clear(); serData.clear();
-  setGroups(); tab='all'; document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='all'));
-  applyFilter();
+  setGroups(); sel={t:'all'}; showCats(); view=channels.slice(); renderList();
 }
 
 /* ---------- profils ---------- */
@@ -1079,7 +1217,7 @@ $('#pdNoPin').onclick=()=>{ editing.pin=''; editing.salt=''; jset('profiles',pro
 $('#pdDel').onclick=()=>{
   if(!pdDelArmed){ pdDelArmed=true; $('#pdDel').textContent='Confirmer la suppression'; return; }
   const id=editing.id; profiles=profiles.filter(x=>x!==editing); jset('profiles',profiles);
-  ['favs','list','hist'].forEach(k=>localStorage.removeItem('p:'+id+':'+k));
+  ['favs','list','hist','folders','catorder'].forEach(k=>localStorage.removeItem('p:'+id+':'+k));
   $('#pdlg').close(); renderProfiles(); focusFirst();
 };
 $('#pdSave').onclick=async()=>{
@@ -1099,7 +1237,7 @@ $('#pdSave').onclick=async()=>{
 };
 function activateProfile(p){
   profile=p; sessionStorage.setItem('prof',p.id);
-  favs=new Set(jget(pk('favs'),[])); mylist=new Set(jget(pk('list'),[])); hist=jget(pk('hist'),{});
+  favs=new Set(jget(pk('favs'),[])); mylist=new Set(jget(pk('list'),[])); hist=jget(pk('hist'),{}); folders=jget(pk('folders'),[]); catOrder=jget(pk('catorder'),[]);
   kidRe=p.kid?buildRe(p.words):null;
   $('#btnWho').innerHTML=avHtml(p); $('#btnAdd').hidden=!!p.kid; $('#btnCfg').hidden=!!p.kid;
   applyProfileFilter();
@@ -1145,7 +1283,7 @@ function paint(v,a,restore){
     const el=restore.f&&[...document.querySelectorAll('#page [data-key]')].find(x=>x.dataset.key===restore.f);
     if(el&&isTV) el.focus({preventScroll:true});
     else if(isTV) focusFirst();
-  }else if(v==='live'){ if(isTV) (channels.length?list:$('#btnHome')).focus(); }
+  }else if(v==='live'){ if(isTV) (side==='cats'?($('#cats .cat')||$('#btnHome')):(channels.length?list:$('#btnHome'))).focus(); }
   else if(v!=='player') focusFirst();
 }
 addEventListener('popstate',()=>{
@@ -1153,14 +1291,14 @@ addEventListener('popstate',()=>{
   if(!p){ if(profile&&curView!=='home') paint('home'); else history.pushState(null,''); return; }
   paint(p.v,p.a,p);
 });
-function back(){ if(stack.length) history.back(); }
+function back(){ if(curView==='live'&&side==='chans'&&!document.fullscreenElement&&!isTV){ showCats(); return; } if(stack.length) history.back(); }
 const canBack=()=>stack.length>0;
 function stopMedia(){
   try{ saveProgress(); }catch(e){}
   clearTimeout(nextT); video.pause(); teardown(); vodCtx=null; hideMsg(); exitFS();
 }
 function goLive(c){
-  go('live'); if(c){ const i=view.findIndex(x=>x.url===c.url); kbi=i; play(c); if(i>=0) ensureVisible(i); renderList(); }
+  go('live'); if(c){ if(side==='cats'||!view.some(x=>x.url===c.url)) openSel('all'); const i=view.findIndex(x=>x.url===c.url); kbi=i; play(c); if(i>=0) ensureVisible(i); renderList(); }
 }
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]');
