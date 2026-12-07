@@ -1,0 +1,1 @@
+{"name":"iptv-vr-server","version":"1.0.0","private":true,"dependencies":{"qrcode-generator":"^1.4.4"},"devDependencies":{"esbuild":"^0.24.0","postject":"^1.0.0-alpha.6"}}

@@ -363,7 +363,7 @@ html.tv .hero h2{font-size:56px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.7.3', APP_BUILD='2026-12-08 01:45';
+const APP_VERSION='1.8.0', APP_BUILD='2026-12-08 02:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1998,7 +1998,21 @@ if(navigator.xr){
 $('#ver').textContent='v'+APP_VERSION; $('#ver').title='Build '+APP_BUILD;
 console.info('IPTV VR v'+APP_VERSION+' ('+APP_BUILD+')');
 applyUI();
+// Serveur PC (« IPTV VR serveur ») : s'il sert cette page, il fournit tout seul le proxy (adresse de ta maison) → rien à régler.
+async function autoServer(){
+  try{
+    const q=new URLSearchParams(location.search).get('k'); if(q) localStorage.setItem('pk',q);
+    const pk=localStorage.getItem('pk')||'';
+    const r=await fetch('/__iptvvr.json'+(pk?'?k='+encodeURIComponent(pk):''),{cache:'no-store'});
+    if(!r.ok||!/json/.test(r.headers.get('content-type')||'')) return;
+    const j=await r.json(); if(!j||!j.proxy) return;
+    store.proxy=j.proxy; store.pstream=true; localStorage.setItem('proxy',j.proxy); localStorage.setItem('pstream','1');
+    $('#inProxy').value=j.proxy; $('#inPStream').checked=true; store.server=true;
+    console.info('Serveur PC détecté : proxy automatique');
+  }catch(e){}
+}
 (async()=>{
+  await autoServer();
   try{
     const ch=await kvGet('channels'), mo=await kvGet('movies'), se=await kvGet('series'), me=await kvGet('meta');
     if(ch&&ch.length){
