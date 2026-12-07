@@ -363,7 +363,7 @@ html.tv .hero h2{font-size:56px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.6.3', APP_BUILD='2026-12-07 22:50';
+const APP_VERSION='1.6.4', APP_BUILD='2026-12-07 23:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1506,7 +1506,7 @@ function setMode(k){
 let gridObj=null, xrAR=false, restartVR=false;
 let renderer=null,scene,camera,group,vtex,hud,hudCtx,hudTex,hudUntil=0,xrSession=null;
 let panel,panelCtx,panelTex;
-let screenH=3, dist=4, screenY=0;
+let screenH=3, dist=4, screenY=0, screenX=0;
 const PW=1024, PH=640, PAGE=4;
 const ui={open:false,scroll:0,hover:null,btns:[],until:0};
 const ray=new THREE.Raycaster(), tmpM=new THREE.Matrix4(), ctrls=[];
@@ -1532,9 +1532,9 @@ function initThree(){
   gridObj=new THREE.GridHelper(30,30,0x1a2236,0x10141e); scene.add(gridObj);
   group=new THREE.Group(); scene.add(group);
   // petit bandeau d'information
-  const c=document.createElement('canvas'); c.width=1024; c.height=160; hudCtx=c.getContext('2d');
+  const c=document.createElement('canvas'); c.width=1024; c.height=230; hudCtx=c.getContext('2d');
   hudTex=new THREE.CanvasTexture(c); hudTex.encoding=THREE.sRGBEncoding; hudTex.minFilter=THREE.LinearFilter; hudTex.generateMipmaps=false;
-  hud=new THREE.Mesh(new THREE.PlaneGeometry(1.6,0.25),new THREE.MeshBasicMaterial({map:hudTex,transparent:true,depthTest:false}));
+  hud=new THREE.Mesh(new THREE.PlaneGeometry(1.6,0.359),new THREE.MeshBasicMaterial({map:hudTex,transparent:true,depthTest:false}));
   hud.position.set(0,1.0,-1.6); hud.rotation.x=-0.25; hud.renderOrder=10; hud.visible=false; scene.add(hud);
   // panneau de menu pointable
   const pc=document.createElement('canvas'); pc.width=PW; pc.height=PH; panelCtx=pc.getContext('2d');
@@ -1545,7 +1545,8 @@ function initThree(){
   for(let i=0;i<2;i++){
     const ct=renderer.xr.getController(i);
     ct.addEventListener('select',()=>onSelect(ct));
-    ct.addEventListener('squeezestart',()=>togglePanel());
+    ct.addEventListener('squeezestart',()=>startGrab(ct));
+    ct.addEventListener('squeezeend',()=>endGrab(ct));
     ct.addEventListener('connected',e=>{ ct.userData.hand=e.data.handedness; ct.userData.isHand=!!e.data.hand; });
     ct.addEventListener('disconnected',()=>{ ct.userData.hand=''; ct.userData.isHand=false; });
     const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0x7aa2ff}));
@@ -1586,24 +1587,36 @@ function buildScreen(){
         +'gl_FragColor=vec4(texture2D(map,vec2(clamp(vUv.x+sh,0.0,1.0),vUv.y)).rgb,1.0);}'
     }):new THREE.MeshBasicMaterial({map:vtex});
     const mesh=new THREE.Mesh(geo,mat);
-    mesh.position.set(0,1.6+(M.g==='s180'||M.g==='s360'?0:screenY),M.g==='plane'?-dist:0);
+    mesh.position.set(M.g==='s180'||M.g==='s360'?0:screenX,1.6+(M.g==='s180'||M.g==='s360'?0:screenY),M.g==='plane'?-dist:0);
     if(eye) mesh.layers.set(eye);
     return mesh;
   };
   if(M.s||M.p){ group.add(make(1)); group.add(make(2)); } else group.add(make(0));
 }
 const clip=(s,n)=>{ s=String(s); return s.length>n?s.slice(0,n-1)+'…':s; };
-function hudShow(text,sub){
-  if(!hud) return;
-  const w=1024,h=160,x=hudCtx;
-  x.clearRect(0,0,w,h); rr(x,0,0,w,h,28,'rgba(10,12,18,.85)');
-  x.fillStyle='#fff'; x.font='600 54px system-ui,sans-serif'; x.textBaseline='middle';
-  x.fillText(clip(text,30),30,60);
+let hudLast={t:'',s:''};
+function hudDraw(){
+  const w=1024,h=230,x=hudCtx;
+  x.clearRect(0,0,w,h); rr(x,0,0,w,h,28,'rgba(10,12,18,.88)');
+  x.fillStyle='#fff'; x.font='600 54px system-ui,sans-serif'; x.textBaseline='middle'; x.textAlign='left';
+  x.fillText(clip(hudLast.t,30),30,48);
   x.fillStyle='#8a93ab'; x.font='32px system-ui,sans-serif';
-  x.fillText(clip(sub||MODES[store.mode].n,50),30,121);
-  hudTex.needsUpdate=true; hud.visible=!ui.open; hudUntil=performance.now()+3500;
+  x.fillText(clip(hudLast.s||MODES[store.mode].n,50),30,100);
+  if(vodCtx&&isFinite(video.duration)&&video.duration>0){
+    const f=clamp(video.currentTime/video.duration,0,1), bx=130, bw=w-260, by=170;
+    x.fillStyle='#c9d2ea'; x.font='28px system-ui,sans-serif'; x.textAlign='right'; x.fillText(fmtDur(video.currentTime),bx-14,by);
+    x.textAlign='left'; x.fillText(fmtDur(video.duration),bx+bw+14,by);
+    rr(x,bx,by-10,bw,20,10,'#242c45'); if(f>0) rr(x,bx,by-10,Math.max(20,bw*f),20,10,'#3b6cff');
+    x.beginPath(); x.arc(bx+bw*f,by,17,0,7); x.fillStyle='#fff'; x.fill();
+  }else if(current&&!vodCtx){
+    rr(x,30,148,170,44,22,'#c0262d'); x.fillStyle='#fff'; x.font='600 26px system-ui,sans-serif'; x.textAlign='center'; x.fillText('● EN DIRECT',115,171); x.textAlign='left';
+  }
+  hudTex.needsUpdate=true;
 }
-
+function hudShow(text,sub,ms){
+  if(!hud) return;
+  hudLast={t:text,s:sub}; hudDraw(); hud.visible=!ui.open; hudUntil=performance.now()+(ms||3500);
+}
 /* --- menu VR --- */
 function drawPanel(){
   const x=panelCtx; x.clearRect(0,0,PW,PH);
@@ -1612,7 +1625,7 @@ function drawPanel(){
   x.fillStyle='#fff'; x.font='600 40px system-ui,sans-serif'; x.fillText(clip(vodCtx?vodCtx.name:(current?current.name:'Aucune chaîne'),30),28,38);
   const np=!vodCtx&&current&&curProg(current);
   x.fillStyle='#9aa4bd'; x.font='27px system-ui,sans-serif'; x.fillText(clip(vodCtx?(vodCtx.sub||fmtDur(video.currentTime)+' / '+fmtDur(video.duration)):(np?np.p[2]:'Choisis une chaîne ci-dessous'),44),28,80);
-  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.textAlign='left';
+  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillText('v'+APP_VERSION,PW-28,PH-18); x.textAlign='left';
   ui.btns=[];
   const B=[['prev','◀ Préc.'],['play',video.paused?'▶ Lire':'❚❚ Pause'],['next','Suiv. ▶'],['fav',(vodCtx?mylist.has(vodCtx.favKey):(current&&favs.has(current.url)))?'★ Fav':'☆ Fav'],['mute',video.muted?'Muet':'Son'],['mode','Mode'],['d3','2D→3D'],['exit','Quitter']];
   const gap=8, bw=(PW-56-gap*(B.length-1))/B.length;
@@ -1643,6 +1656,7 @@ function drawPanel(){
     if(f>0) rr(x,o.x,o.y+8,Math.max(18,o.w*f),18,9,'#3b6cff');
     x.beginPath(); x.arc(o.x+o.w*f,o.y+17,14,0,7); x.fillStyle='#fff'; x.fill();
   }
+  if(!vodCtx&&current){ rr(x,PW/2-90,254,180,32,16,'#c0262d'); x.fillStyle='#fff'; x.font='600 22px system-ui,sans-serif'; x.textAlign='center'; x.fillText('● EN DIRECT',PW/2,270); x.textAlign='left'; }
   const items=vodCtx?(vodCtx.list||[]):view; const maxScroll=Math.max(0,items.length-PAGE); ui.scroll=clamp(ui.scroll,0,maxScroll);
   for(let r=0;r<PAGE;r++){
     const idx=ui.scroll+r, ch=items[idx]; if(!ch) break;
@@ -1689,6 +1703,27 @@ function placePanel(){
     panel.position.copy(head).addScaledVector(f,0.62).addScaledVector(right,-0.12); panel.position.y=head.y-0.34;
     panel.lookAt(head);
   }catch(e){}
+}
+// poignée (gâchette latérale) maintenue : l'écran suit la main, on le pose où on veut
+let grab=null;
+const flatScreen=()=>{ const g=MODES[store.mode].g; return g!=='s180'&&g!=='s360'; };
+function startGrab(ct){
+  if(!flatScreen()||grab||ct.userData.isHand) return;
+  const h=panelHit(ct); if(h) return;
+  grab={ct,p0:new THREE.Vector3().setFromMatrixPosition(ct.matrixWorld),d:new THREE.Vector3()};
+  hudShow('Déplace l\'écran','Relâche la poignée pour le poser',2500);
+}
+function grabMove(){
+  if(!grab) return;
+  grab.ct.updateMatrixWorld(true);
+  grab.d.setFromMatrixPosition(grab.ct.matrixWorld).sub(grab.p0);
+  group.position.set(grab.d.x,grab.d.y,MODES[store.mode].g==='plane'?grab.d.z:0);
+}
+function endGrab(ct){
+  if(!grab||grab.ct!==ct) return;
+  screenX=clamp(screenX+grab.d.x,-6,6); screenY=clamp(screenY+grab.d.y,-2,4);
+  if(MODES[store.mode].g==='plane') dist=clamp(dist-grab.d.z,1.5,40);
+  grab=null; group.position.set(0,0,0); buildScreen();
 }
 function togglePanel(force){
   ui.open=force===undefined?!ui.open:force; panel.visible=ui.open;
@@ -1764,15 +1799,19 @@ function pollInput(){
     }else{ prevBtn[h+'s1']=false; prevBtn[h+'s-1']=false; }
     if(!ui.open&&h==='right'&&Math.abs(sx)>0.5){ screenY=clamp(screenY+sx*0.02,-2,3); rebuild=true; }
     const p=i=>!!(b[i]&&b[i].pressed);
+    if(!ui.open&&h==='left'&&vodCtx&&Math.abs(sx)>0.7&&Math.abs(sx)>Math.abs(sy)){ if(edge(h,'sk'+(sx>0?1:-1),true)){ seekBy(sx>0?10:-10); hudShow(vodCtx.name,vodCtx.sub||'',4000); } }
+    else if(h==='left'){ prevBtn[h+'sk1']=false; prevBtn[h+'sk-1']=false; }
+    if(edge(h,3,p(3))&&!ui.open) hudShow(vodCtx?vodCtx.name:(current?current.name:''),vodCtx?(vodCtx.sub||''):'',6000);
     if(edge(h,4,p(4))){ if(h==='right') step(1); else togglePanel(); }
     if(edge(h,5,p(5))){ if(h==='right') step(-1); else { toggleMute(); hudShow(video.muted?'Son coupé':'Son activé'); } }
   }
   if(rebuild&&MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen();
 }
 function loop(){
-  pollInput();
+  pollInput(); grabMove();
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(vodCtx&&performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
+  else if(hud.visible&&vodCtx&&performance.now()>(ui.hudNext||0)){ ui.hudNext=performance.now()+500; hudDraw(); }
   renderer.render(scene,camera);
 }
 async function toggleVR(){
@@ -1800,7 +1839,7 @@ setPT(!!store.pt);
 if(navigator.xr){
   navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
     $('#btnVR').disabled=!ok;
-    if(ok){ vrHint=' · Casque : X (manette gauche) ou pincement de la main gauche = ouvrir/fermer la tablette de réglages · stick gauche = naviguer, gâchette gauche = valider · rayon de la manette droite ou pincement main droite = cliquer · A/B chaîne suivante/précédente · Y muet · sticks : taille / distance (écran).'; setHint(); }
+    if(ok){ vrHint=' · Casque : poignée maintenue = déplacer l\'écran · stick gauche ◀▶ = −/+10 s · clic stick = barre d\'avancement · X (manette gauche) ou pincement de la main gauche = ouvrir/fermer la tablette de réglages · stick gauche = naviguer, gâchette gauche = valider · rayon de la manette droite ou pincement main droite = cliquer · A/B chaîne suivante/précédente · Y muet · sticks : taille / distance (écran).'; setHint(); }
     else $('#btnVR').title='Ouvre cette page dans le navigateur du casque (Meta Quest Browser, Pico, Vision Pro…).';
   }).catch(()=>{});
 }else{ $('#btnVR').title='WebXR indisponible dans ce navigateur.'; }
