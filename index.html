@@ -387,7 +387,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.1', APP_BUILD='2026-12-08 04:00';
+const APP_VERSION='1.9.2', APP_BUILD='2026-12-08 04:20';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -462,7 +462,7 @@ function orderedKeys(){
   const names=[...catCnt.keys()].sort((a,b)=>a.localeCompare(b));
   const all=[...folders.map(f=>'f:'+f.id),...names.map(n=>'c:'+n)];
   const idx=new Map(catOrder.map((k,i)=>[k,i]));
-  return all.map((k,i)=>[k,idx.has(k)?idx.get(k):1e6+i]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+  return all.map((k,i)=>[k,idx.has(k)?idx.get(k):1e6+i]).sort((a,b)=>(b[0][0]==='f')-(a[0][0]==='f')||a[1]-b[1]).map(x=>x[0]);
 }
 const selKey=()=>sel.t==='fav'?'fav':sel.t==='all'?'all':(sel.t==='folder'?'f:':'c:')+sel.key;
 function showCats(){
@@ -572,7 +572,7 @@ $('#cats').addEventListener('pointermove',e=>{
   if(!dragCat) return; const box=$('#cats'), r=box.getBoundingClientRect();
   if(e.clientY<r.top+30) box.scrollTop-=12; else if(e.clientY>r.bottom-30) box.scrollTop+=12;
   const el=document.elementFromPoint(r.left+20,Math.max(r.top+2,Math.min(r.bottom-2,e.clientY))), over=el&&el.closest('.cat');
-  if(!over||over===dragCat||!over.querySelector('.dh')) return;
+  if(!over||over===dragCat||!over.querySelector('.dh')||over.dataset.k[0]!==dragCat.dataset.k[0]) return;
   const ob=over.getBoundingClientRect(); box.insertBefore(dragCat,e.clientY<ob.top+ob.height/2?over:over.nextSibling);
 });
 const endCatDrag=()=>{
