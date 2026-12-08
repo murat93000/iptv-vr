@@ -235,6 +235,7 @@ html.tv .hero h2{font-size:56px}
 .row .mv{font-size:17px;padding:6px;opacity:.55}.row:hover .mv{opacity:1}@media (pointer:coarse){.row .mv{opacity:1}}
 #fdList label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #151a24}
 html.tv .cat{font-size:20px;min-height:64px}
+.cat .mv{font-size:17px;padding:6px 8px;opacity:.6;flex:none}.cat:hover .mv,.cat .mv:hover{opacity:1}@media (pointer:coarse){.cat .mv{opacity:1}}
 </style>
 </head>
 <body>
@@ -362,7 +363,7 @@ html.tv .cat{font-size:20px;min-height:64px}
   <div class="row2"><button id="pdDel" class="danger">Supprimer</button><button id="pdNoPin">Retirer le PIN</button><span class="sp"></span><button id="pdCancel">Annuler</button><button id="pdSave" class="primary">Enregistrer</button></div>
 </dialog>
 <dialog id="fdlg">
-  <h2>Ajouter à un dossier</h2><div id="fdName" style="color:#8a93ab;margin-bottom:8px"></div>
+  <h2>Ranger dans un dossier</h2><div id="fdName" style="color:#8a93ab;margin-bottom:8px"></div>
   <div id="fdList"></div>
   <div class="row2" style="margin-top:10px"><input id="fdNew" maxlength="30" autocomplete="off" placeholder="Nouveau dossier…" style="flex:1"><button id="fdAdd">Créer</button></div>
   <div class="row2"><span class="sp"></span><button id="fdClose" class="primary">OK</button></div>
@@ -386,7 +387,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.0', APP_BUILD='2026-12-08 03:30';
+const APP_VERSION='1.9.1', APP_BUILD='2026-12-08 04:00';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -450,7 +451,7 @@ function parseM3U(text){
 //#parser-end
 
 /* ---------- liste : catégories d'abord, puis chaînes ; dossiers perso, ordre glissable ---------- */
-let folders=[], catOrder=[], sel={t:'all'}, side='cats', chMap=new Map(), catCnt=new Map();
+let folders=[], fctx=null, catOrder=[], sel={t:'all'}, side='cats', chMap=new Map(), catCnt=new Map();
 const saveFolders=()=>{ if(profile) jset(pk('folders'),folders); };
 const saveOrder=()=>{ if(profile) jset(pk('catorder'),catOrder); };
 function setGroups(){
@@ -465,19 +466,32 @@ function orderedKeys(){
 }
 const selKey=()=>sel.t==='fav'?'fav':sel.t==='all'?'all':(sel.t==='folder'?'f:':'c:')+sel.key;
 function showCats(){
+  if(fctx&&!folders.some(x=>x.id===fctx)) fctx=null;
   side='cats'; $('#side').classList.add('cmode'); $('#search').value=''; $('#search').placeholder='Rechercher une catégorie…'; renderCats();
 }
+function renderFolderScreen(){
+  const f=folders.find(x=>x.id===fctx), q=$('#search').value.trim().toLowerCase(), box=$('#cats');
+  f.cats=f.cats||[]; f.urls=f.urls||[];
+  let h=`<button class="cat" data-k="up"><span class="ic">←</span><span class="nm">Toutes les catégories</span></button><button class="cat" data-k="fedit"><span class="ic">📁</span><span class="nm"><b>${esc(f.name)}</b> — renommer / supprimer</span><span class="ic">✎</span></button>`;
+  const cs=f.cats.filter(n=>catCnt.has(n)&&(!q||n.toLowerCase().includes(q)));
+  for(const n of cs) h+=`<button class="cat" data-k="${esc('c:'+n)}"><span class="ic">▤</span><span class="nm">${esc(n)}</span><span class="n">${catCnt.get(n)}</span><span class="mv" data-cf="${esc(n)}" title="Retirer / changer de dossier">📁</span></button>`;
+  const nu=f.urls.filter(u=>chMap.has(u)).length;
+  if(nu) h+=`<button class="cat" data-k="fch"><span class="ic">📺</span><span class="nm">Chaînes ajoutées</span><span class="n">${nu}</span></button>`;
+  if(!cs.length&&!nu) h+='<div id="empty">Dossier vide. Utilise le bouton 📁 d\'une catégorie ou d\'une chaîne pour l\'y ranger.</div>';
+  box.innerHTML=h; $('#count').textContent=cs.length+' catégorie'+(cs.length>1?'s':'')+(nu?' · '+nu+' chaîne'+(nu>1?'s':''):'');
+}
 function renderCats(){
+  if(fctx&&folders.some(x=>x.id===fctx)){ renderFolderScreen(); return; }
   const q=$('#search').value.trim().toLowerCase(), box=$('#cats'), sk=selKey();
   const favN=channels.reduce((n,c)=>n+(favs.has(c.url)?1:0),0);
   let h=q?'':`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
   let shown=0;
   for(const k of orderedKeys()){
     const isF=k.startsWith('f:'); let name,n;
-    if(isF){ const f=folders.find(x=>x.id===k.slice(2)); if(!f) continue; name=f.name; n=f.urls.filter(u=>chMap.has(u)).length; } else { name=k.slice(2); n=catCnt.get(name); }
+    if(isF){ const f=folders.find(x=>x.id===k.slice(2)); if(!f) continue; name=f.name; n=(f.cats||[]).filter(c=>catCnt.has(c)).length+' cat. · '+f.urls.filter(u=>chMap.has(u)).length; } else { name=k.slice(2); n=catCnt.get(name); }
     if(q&&!name.toLowerCase().includes(q)) continue;
     shown++;
-    h+=`<button class="cat${sk===k?' on':''}" data-k="${esc(k)}">${q?'':'<span class="dh" title="Glisser pour changer l\'ordre">⋮⋮</span>'}<span class="ic">${isF?'📁':'▤'}</span><span class="nm">${esc(name)}</span><span class="n">${n}</span></button>`;
+    h+=`<button class="cat${sk===k?' on':''}" data-k="${esc(k)}">${q?'':'<span class="dh" title="Glisser pour changer l\'ordre">⋮⋮</span>'}<span class="ic">${isF?'📁':'▤'}</span><span class="nm">${esc(name)}</span><span class="n">${n}</span>${isF?'':`<span class="mv" data-cf="${esc(name)}" title="Ranger dans un dossier">📁</span>`}</button>`;
   }
   if(q&&!shown) h+=`<button class="cat" data-k="q"><span class="ic">🔍</span><span class="nm">Chercher « ${esc($('#search').value.trim())} » dans toutes les chaînes</span></button>`;
   if(!channels.length) h+='<div id="empty">Aucune playlist. Choisis « + Playlist » pour en ajouter une.</div>';
@@ -502,7 +516,7 @@ function applyFilter(){
   kbi=-1; list.scrollTop=0; renderList();
 }
 function renderList(){
-  if(!view.length){ inner.style.height='auto'; inner.innerHTML='<div id="empty">'+(channels.length?(sel.t==='folder'&&!$('#search').value?'Dossier vide : ajoute des chaînes avec le bouton 📁 de la liste.':'Aucun résultat.'):'Aucune playlist. Choisis « + Playlist » pour en ajouter une.')+'</div>'; return; }
+  if(!view.length){ inner.style.height='auto'; inner.innerHTML='<div id="empty">'+(channels.length?(sel.t==='folder'&&!$('#search').value?'Aucune chaîne seule dans ce dossier : ajoute-en avec le bouton 📁 d\'une chaîne.':'Aucun résultat.'):'Aucune playlist. Choisis « + Playlist » pour en ajouter une.')+'</div>'; return; }
   const top=list.scrollTop,h=list.clientHeight||600, drag=sel.t==='folder'&&!$('#search').value.trim();
   const s=Math.max(0,Math.floor(top/ROW)-4), e=Math.min(view.length,Math.ceil((top+h)/ROW)+4);
   inner.style.height=view.length*ROW+'px';
@@ -537,9 +551,14 @@ function kbMove(d){
 let st; $('#search').addEventListener('input',()=>{clearTimeout(st);st=setTimeout(applyFilter,150)});
 $('#cats').addEventListener('click',e=>{
   if(Date.now()<dragUntil) return;
+  const cf=e.target.closest('[data-cf]'); if(cf){ openFolderDlg({kind:'cat',key:cf.dataset.cf,label:'Catégorie : '+cf.dataset.cf}); return; }
   const b=e.target.closest('.cat'); if(!b) return; const k=b.dataset.k;
-  if(k==='fav') openSel('fav'); else if(k==='all') openSel('all'); else if(k==='q') openSel('all',null,true);
-  else if(k.startsWith('f:')) openSel('folder',k.slice(2)); else openSel('cat',k.slice(2));
+  if(k==='up'){ fctx=null; $('#search').value=''; renderCats(); return; }
+  if(k==='fedit'){ const f=folders.find(x=>x.id===fctx); if(f) openNameDlg('edit',f); return; }
+  if(k==='fch') openSel('folder',fctx);
+  else if(k==='fav'){ fctx=null; openSel('fav'); } else if(k==='all'){ fctx=null; openSel('all'); } else if(k==='q'){ fctx=null; openSel('all',null,true); }
+  else if(k.startsWith('f:')){ fctx=k.slice(2); $('#search').value=''; renderCats(); return; }
+  else { if(!fctx||!(folders.find(x=>x.id===fctx)||{cats:[]}).cats.includes(k.slice(2))) fctx=null; openSel('cat',k.slice(2)); }
   if(isTV||!matchMedia('(pointer:coarse)').matches) list.focus({preventScroll:true});
 });
 $('#cBack').onclick=()=>showCats();
@@ -587,31 +606,33 @@ $('#cEdit').onclick=()=>{ const f=folders.find(x=>x.id===sel.key); if(f) openNam
 $('#ndCancel').onclick=()=>$('#ndlg').close();
 $('#ndOk').onclick=()=>{
   const n=$('#ndName').value.trim(); if(!n) return;
-  if(ndMode==='new'){ const f={id:newId(),name:n,urls:[]}; folders.push(f); saveFolders(); catOrder=[...catOrder.filter(k=>k!=='f:'+f.id)]; }
+  if(ndMode==='new'){ const f={id:newId(),name:n,cats:[],urls:[]}; folders.push(f); saveFolders(); catOrder=[...catOrder.filter(k=>k!=='f:'+f.id)]; }
   else if(ndTarget){ ndTarget.name=n; saveFolders(); if(sel.t==='folder'&&sel.key===ndTarget.id) $('#cName').textContent='📁 '+n; }
   $('#ndlg').close(); if(side==='cats') renderCats();
 };
 $('#ndName').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#ndOk').click(); } });
 $('#ndDel').onclick=()=>{
   if(!ndTarget||!confirm('Supprimer le dossier « '+ndTarget.name+' » ? Les chaînes restent dans leurs catégories.')) return;
-  folders=folders.filter(x=>x!==ndTarget); catOrder=catOrder.filter(k=>k!=='f:'+ndTarget.id); saveFolders(); saveOrder(); $('#ndlg').close(); showCats();
+  if(fctx===ndTarget.id) fctx=null; folders=folders.filter(x=>x!==ndTarget); catOrder=catOrder.filter(k=>k!=='f:'+ndTarget.id); saveFolders(); saveOrder(); $('#ndlg').close(); showCats();
 };
 let fdCh=null;
+const fdHas=f=>fdCh.kind==='cat'?(f.cats||[]).includes(fdCh.key):f.urls.includes(fdCh.key);
 function drawFdList(){
-  $('#fdList').innerHTML=folders.length?folders.map(f=>`<label><input type="checkbox" data-f="${f.id}" ${f.urls.includes(fdCh.url)?'checked':''}> 📁 ${esc(f.name)} <small style="margin-left:auto;color:#8a93ab">${f.urls.length}</small></label>`).join(''):'<div style="color:#8a93ab;padding:8px 0">Aucun dossier pour l\'instant : crée le premier ci-dessous.</div>';
+  $('#fdList').innerHTML=folders.length?folders.map(f=>`<label><input type="checkbox" data-f="${f.id}" ${fdHas(f)?'checked':''}> 📁 ${esc(f.name)} <small style="margin-left:auto;color:#8a93ab">${(f.cats||[]).length} cat. · ${f.urls.length} ch.</small></label>`).join(''):'<div style="color:#8a93ab;padding:8px 0">Aucun dossier pour l\'instant : crée le premier ci-dessous.</div>';
 }
-function openFolderDlg(c){ if(!c) return; fdCh=c; $('#fdName').textContent=c.name; $('#fdNew').value=''; drawFdList(); $('#fdlg').showModal(); }
+function openFolderDlg(c){ if(!c) return; fdCh=c.kind?c:{kind:'ch',key:c.url,label:c.name}; $('#fdName').textContent=fdCh.label; $('#fdNew').value=''; drawFdList(); $('#fdlg').showModal(); }
 $('#fdList').addEventListener('change',e=>{
   const id=e.target.dataset.f, f=folders.find(x=>x.id===id); if(!f||!fdCh) return;
-  if(e.target.checked){ if(!f.urls.includes(fdCh.url)) f.urls.push(fdCh.url); } else f.urls=f.urls.filter(u=>u!==fdCh.url);
+  f.cats=f.cats||[]; const L=fdCh.kind==='cat'?'cats':'urls';
+  if(e.target.checked){ if(!f[L].includes(fdCh.key)) f[L].push(fdCh.key); } else f[L]=f[L].filter(u=>u!==fdCh.key);
   saveFolders(); drawFdList();
 });
 $('#fdAdd').onclick=()=>{
   const n=$('#fdNew').value.trim(); if(!n||!fdCh) return;
-  folders.push({id:newId(),name:n,urls:[fdCh.url]}); saveFolders(); $('#fdNew').value=''; drawFdList();
+  folders.push(fdCh.kind==='cat'?{id:newId(),name:n,cats:[fdCh.key],urls:[]}:{id:newId(),name:n,cats:[],urls:[fdCh.key]}); saveFolders(); $('#fdNew').value=''; drawFdList();
 };
 $('#fdNew').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#fdAdd').click(); } });
-$('#fdClose').onclick=()=>{ $('#fdlg').close(); if(side==='chans'&&sel.t==='folder') applyFilter(); else if(side==='cats') renderCats(); };
+$('#fdClose').onclick=()=>{ $('#fdlg').close(); saveFolders(); if(side==='chans'&&sel.t==='folder') applyFilter(); else if(side==='cats') renderCats(); };
 function toggleFav(url){
   favs.has(url)?favs.delete(url):favs.add(url);
   if(profile) jset(pk('favs'),[...favs]);
@@ -1156,7 +1177,7 @@ function applyProfileFilter(){
   sv=kidRe?series.filter(m=>okName(m.cat)&&okName(m.name)):series;
   movById.clear(); serById.clear(); mv.forEach(m=>movById.set(m.id,m)); sv.forEach(s=>serById.set(s.id,s));
   hc=null; sortCache={}; infoCache.clear(); serData.clear();
-  setGroups(); sel={t:'all'}; showCats(); view=channels.slice(); renderList();
+  setGroups(); sel={t:'all'}; fctx=null; showCats(); view=channels.slice(); renderList();
 }
 
 /* ---------- profils ---------- */
@@ -1291,7 +1312,7 @@ addEventListener('popstate',()=>{
   if(!p){ if(profile&&curView!=='home') paint('home'); else history.pushState(null,''); return; }
   paint(p.v,p.a,p);
 });
-function back(){ if(curView==='live'&&side==='chans'&&!document.fullscreenElement&&!isTV){ showCats(); return; } if(stack.length) history.back(); }
+function back(){ if(curView==='live'&&!document.fullscreenElement&&!isTV){ if(side==='chans'){ showCats(); return; } if(fctx){ fctx=null; renderCats(); return; } } if(stack.length) history.back(); }
 const canBack=()=>stack.length>0;
 function stopMedia(){
   try{ saveProgress(); }catch(e){}
