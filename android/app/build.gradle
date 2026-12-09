@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'fr.murat.iptvvr'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'fr.murat.iptvvr'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { release { minifyEnabled false } }
+}
+dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }

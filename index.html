@@ -412,7 +412,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.3', APP_BUILD='2026-12-08 04:50';
+const APP_VERSION='1.9.4', APP_BUILD='2026-12-09 01:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2184,6 +2184,11 @@ console.info('IPTV VR v'+APP_VERSION+' ('+APP_BUILD+')');
 applyUI();
 // Serveur PC (« IPTV VR serveur ») : s'il sert cette page, il fournit tout seul le proxy (adresse de ta maison) → rien à régler.
 async function autoServer(){
+  if(window.IPTVAndroid){ /* appli Android : relais natif intégré (requêtes faites depuis ton téléphone) */
+    const px=location.origin+location.pathname.replace(/[^/]*$/,'')+'__p?t=1&url=';
+    store.proxy=px; store.pstream=true; localStorage.setItem('proxy',px); localStorage.setItem('pstream','1');
+    $('#inProxy').value=px; $('#inPStream').checked=true; store.server=true; return;
+  }
   try{
     const q=new URLSearchParams(location.search).get('k'); if(q) localStorage.setItem('pk',q);
     const pk=localStorage.getItem('pk')||'';

@@ -1,4 +1,4 @@
-const C = 'iptvvr-v20';
+const C = 'iptvvr-v21';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -19,6 +19,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
+  if (u.pathname.endsWith('/__p')) return;
   const same = u.origin === location.origin;
   if (!(same || (u.hostname === 'cdnjs.cloudflare.com' || u.hostname === 'cdn.jsdelivr.net'))) return;
   const store = res => { if (res && res.ok) { const copy = res.clone(); caches.open(C).then(c => c.put(req, copy)); } return res; };

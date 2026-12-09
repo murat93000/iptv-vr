@@ -1,0 +1,24 @@
+name: Appli Android (APK)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', '.github/workflows/apk.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: gradle -p android assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk IPTV-VR.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: IPTV VR — appli Android (dernière version)
+          body: Télécharge IPTV-VR.apk puis installe-le sur ton téléphone.
+          files: IPTV-VR.apk
