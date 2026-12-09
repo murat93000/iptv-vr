@@ -412,7 +412,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.7', APP_BUILD='2026-12-09 03:00';
+const APP_VERSION='1.9.8', APP_BUILD='2026-12-09 03:15';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1116,7 +1116,7 @@ const jget=(k,d)=>{ try{ const v=JSON.parse(localStorage.getItem(k)); return v==
 const jset=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
 /* import depuis l'appli Android (#imp=…) : profils + compte, une seule fois */
 let impLoad=false;
-try{ const h=location.hash; if(h.startsWith('#imp=')&&!localStorage.getItem('profiles')){
+try{ const h=location.hash; if(h.startsWith('#imp=')){
   const o=JSON.parse(decodeURIComponent(escape(atob(h.slice(5).replace(/-/g,'+').replace(/_/g,'/')))));
   for(const k in o) localStorage.setItem(k,o[k]); impLoad=true; }
   if(h.startsWith('#imp=')) history.replaceState(null,'',location.pathname+location.search); }catch(e){}
@@ -2231,7 +2231,7 @@ async function autoServer(){
   const sp=profiles.find(x=>x.id===sessionStorage.getItem('prof'));
   history.replaceState(null,'');
   if(sp) activateProfile(sp); else { go('profiles'); if(!profiles.length) openProfileDlg(null); }
-  if(impLoad&&xt&&!meta){ const imp=()=>loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(e=>{ loadMsg('Échec du chargement : '+(e&&e.message||e)+' — réessaie avec « + Playlist »'); setTimeout(()=>loadMsg(''),15000); });
+  if(impLoad&&xt){ const imp=()=>loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(e=>{ loadMsg('Échec du chargement : '+(e&&e.message||e)+' — réessaie avec « + Playlist »'); setTimeout(()=>loadMsg(''),15000); });
     imp(); }
   if(xt&&meta&&meta.type==='xtream'&&Date.now()-meta.t>864e5) loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(()=>loadMsg(''));
 })();
