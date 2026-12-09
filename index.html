@@ -412,7 +412,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.4', APP_BUILD='2026-12-09 01:30';
+const APP_VERSION='1.9.5', APP_BUILD='2026-12-09 02:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2177,6 +2177,10 @@ if(navigator.xr){
     else $('#btnVR').title='Ouvre cette page dans le navigateur du casque (Meta Quest Browser, Pico, Vision Pro…).';
   }).catch(()=>{});
 }else{ $('#btnVR').title='WebXR indisponible dans ce navigateur.'; }
+if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Android : la VR s'ouvre dans le navigateur du casque, servi par l'appli elle-même */
+  const b=$('#btnVR'); b.disabled=false; b.textContent='🥽 VR (navigateur)'; b.title='Ouvre le lecteur dans le navigateur du casque pour la VR';
+  b.onclick=()=>{ window.IPTVAndroid.openVR(); };
+}
 
 /* ---------- démarrage ---------- */
 $('#ver').textContent='v'+APP_VERSION; $('#ver').title='Build '+APP_BUILD;

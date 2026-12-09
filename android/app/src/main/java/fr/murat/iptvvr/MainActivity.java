@@ -16,18 +16,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
-import java.io.ByteArrayInputStream;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
 
 /** IPTV VR : l'appli web (GitHub Pages) dans une WebView, avec un relais natif intégré.
  *  Les requêtes vers /__p?url=… sont faites par l'appareil lui-même (IP de ton téléphone),
@@ -45,7 +36,16 @@ public class MainActivity extends Activity {
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build();
 
     public class Bridge {
-        @JavascriptInterface public String version() { return "1.0"; }
+        @JavascriptInterface public String version() { return "1.1"; }
+        @JavascriptInterface public void openVR() {
+            runOnUiThread(() -> {
+                startProxy();
+                new android.os.Handler().postDelayed(() -> {
+                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:" + LocalServer.PORT + "/")).addCategory(android.content.Intent.CATEGORY_BROWSABLE)); }
+                    catch (Exception e) { }
+                }, 400);
+            });
+        }
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -93,7 +93,15 @@ public class MainActivity extends Activity {
             }
         };
         web.setWebChromeClient(chrome);
+        startProxy();
         if (b != null) web.restoreState(b); else web.loadUrl(HOME);
+    }
+
+    private void startProxy() {
+        try {
+            android.content.Intent i = new android.content.Intent(this, ProxyService.class);
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        } catch (Exception e) { LocalServer.ensureStarted(); }
     }
 
     private void hideBars(boolean on) {
@@ -112,75 +120,11 @@ public class MainActivity extends Activity {
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
 
-    private static WebResourceResponse err(int code, String msg, Map<String, String> cors) {
-        return new WebResourceResponse("text/plain", "utf-8", code, msg.isEmpty() ? "Erreur" : "Erreur",
-                cors, new ByteArrayInputStream(msg.getBytes(StandardCharsets.UTF_8)));
-    }
-
     private WebResourceResponse relay(WebResourceRequest r, Uri u) {
-        Map<String, String> cors = new HashMap<>();
-        cors.put("Access-Control-Allow-Origin", "*");
-        cors.put("Access-Control-Allow-Headers", "*");
-        cors.put("Access-Control-Allow-Methods", "GET,HEAD,OPTIONS");
-        cors.put("Access-Control-Expose-Headers", "Content-Length,Content-Range,Content-Type");
-        String target = u.getQueryParameter("url");
         String m = r.getMethod();
-        if ("OPTIONS".equals(m)) return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", cors, new ByteArrayInputStream(new byte[0]));
-        if (target == null || !target.matches("(?i)^https?://.*")) return err(400, "parametre url manquant", cors);
-        try {
-            Request.Builder rb = new Request.Builder().url(target).header("User-Agent", UA);
-            Map<String, String> in = r.getRequestHeaders();
-            for (String k : new String[]{"Range", "If-Range", "Accept"}) {
-                for (Map.Entry<String, String> e : in.entrySet()) if (e.getKey().equalsIgnoreCase(k)) rb.header(k, e.getValue());
-            }
-            if ("HEAD".equals(m)) rb.head(); else rb.get();
-            Response resp = http.newCall(rb.build()).execute();
-            String ct = resp.header("Content-Type", "");
-            Map<String, String> out = new HashMap<>(cors);
-            for (String k : new String[]{"Content-Length", "Content-Range", "Accept-Ranges"}) {
-                String v = resp.header(k); if (v != null) out.put(k, v);
-            }
-            int code = resp.code();
-            if (code < 200 || code > 599 || (code >= 300 && code < 400)) code = 502;
-            String reason = resp.message() == null || resp.message().isEmpty() ? "OK" : resp.message();
-            boolean m3u8 = ct != null && ct.toLowerCase().contains("mpegurl") || target.toLowerCase().matches(".*\\.m3u8?(\\?.*)?$");
-            if (resp.isSuccessful() && m3u8 && resp.body() != null) {
-                String txt = new String(resp.body().bytes(), StandardCharsets.UTF_8);
-                out.remove("Content-Length");
-                if (txt.contains("#EXT-X-")) {
-                    String prefix = u.getScheme() + "://" + u.getAuthority() + u.getPath() + "?t=1&url=";
-                    String base = resp.request().url().toString();
-                    StringBuilder sb = new StringBuilder();
-                    for (String line : txt.split("\\r?\\n", -1)) {
-                        String t = line.trim();
-                        if (t.isEmpty()) sb.append(line);
-                        else if (t.startsWith("#")) {
-                            java.util.regex.Matcher mm = java.util.regex.Pattern.compile("URI=\"([^\"]+)\"").matcher(line);
-                            StringBuffer lb = new StringBuffer();
-                            while (mm.find()) mm.appendReplacement(lb, java.util.regex.Matcher.quoteReplacement("URI=\"" + abs(prefix, base, mm.group(1)) + "\""));
-                            mm.appendTail(lb); sb.append(lb);
-                        } else sb.append(abs(prefix, base, t));
-                        sb.append('\n');
-                    }
-                    txt = sb.toString();
-                }
-                return new WebResourceResponse("application/vnd.apple.mpegurl", "utf-8", code, reason, out,
-                        new ByteArrayInputStream(txt.getBytes(StandardCharsets.UTF_8)));
-            }
-            String mime = "application/octet-stream", enc = null;
-            if (ct != null && !ct.isEmpty()) {
-                MediaType mt = MediaType.parse(ct);
-                if (mt != null) { mime = mt.type() + "/" + mt.subtype(); if (mt.charset() != null) enc = mt.charset().name(); }
-            }
-            if (resp.body() == null || "HEAD".equals(m)) return new WebResourceResponse(mime, enc, code, reason, out, new ByteArrayInputStream(new byte[0]));
-            return new WebResourceResponse(mime, enc, code, reason, out, resp.body().byteStream());
-        } catch (Exception e) {
-            return err(502, "origine injoignable : " + e.getMessage(), cors);
-        }
-    }
-
-    private static String abs(String prefix, String base, String x) {
-        try { return prefix + URLEncoder.encode(URI.create(base).resolve(x).toString(), "UTF-8"); }
-        catch (Exception e) { return x; }
+        Relay.Result x;
+        if ("OPTIONS".equals(m)) x = Relay.text(204, "No Content", "text/plain", "");
+        else x = Relay.fetch(http, m, u.getQueryParameter("url"), r.getRequestHeaders(), u.getScheme() + "://" + u.getAuthority() + u.getPath() + "?t=1&url=");
+        return new WebResourceResponse(x.mime, x.enc, x.code, x.reason, x.headers, x.body);
     }
 }
