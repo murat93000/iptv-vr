@@ -392,6 +392,9 @@ html.tv .cat{font-size:20px;min-height:64px}
 <dialog id="tdlg">
   <h2>Réglages 3D</h2><div style="color:#8a93ab;margin-bottom:8px">Appliqués en direct, enregistrés sur cet appareil. Si ça fatigue : baisse « Force » ou les plafonds.</div>
   <div id="tList"></div>
+  <h3 style="margin:14px 0 6px;font-size:15px">Mes profils</h3>
+  <div id="tPre"></div>
+  <div class="row2" style="margin-top:6px"><input id="tName" maxlength="24" autocomplete="off" placeholder="Nom (ex. Profil 1)" style="flex:1"><button id="tSave">💾 Enregistrer ce réglage</button></div>
   <div class="row2" style="margin-top:10px"><button id="tReset">Réinitialiser</button><span class="sp"></span><button id="tClose" class="primary">OK</button></div>
 </dialog>
 <dialog id="fdlg">
@@ -419,7 +422,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.12.0', APP_BUILD='2026-12-10 02:10';
+const APP_VERSION='1.12.1', APP_BUILD='2026-12-10 02:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -665,7 +668,10 @@ $('#fdAdd').onclick=()=>{
 };
 $('#fdNew').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#fdAdd').click(); } });
 const fmtTune=(t,v)=>(t[4]<0.1?v.toFixed(2):v.toFixed(1))+(t[6]||'');
-function drawTList(){ $('#tList').innerHTML=TUNE.map(t=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between"><span>${t[1]}</span><b id="tv_${t[0]}">${fmtTune(t,tune[t[0]])}</b></div><input type="range" data-k="${t[0]}" min="${t[2]}" max="${t[3]}" step="${t[4]}" value="${tune[t[0]]}" style="width:100%"></div>`).join(''); }
+function drawPre(){ $('#tPre').innerHTML=tPre.length?tPre.map((q,i)=>`<div class="row2" style="margin:4px 0"><span style="flex:1">${esc(q.n)}</span><button data-l="${i}">Charger</button><button data-d="${i}">✕</button></div>`).join(''):'<div style="color:#8a93ab">Aucun profil enregistré.</div>'; }
+$('#tPre').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.l!=null){ applyPre(+b.dataset.l); drawTList(); } else if(b.dataset.d!=null){ tPre.splice(+b.dataset.d,1); saveTPre(); drawPre(); } });
+$('#tSave').onclick=()=>{ const n=$('#tName').value.trim()||('Profil '+(tPre.length+1)); const v={}; TUNE.forEach(t=>v[t[0]]=tune[t[0]]); const i=tPre.findIndex(q=>q.n===n); if(i>=0) tPre[i]={n,v}; else tPre.push({n,v}); saveTPre(); $('#tName').value=''; drawPre(); };
+function drawTList(){ drawPre(); $('#tList').innerHTML=TUNE.map(t=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between"><span>${t[1]}</span><b id="tv_${t[0]}">${fmtTune(t,tune[t[0]])}</b></div><input type="range" data-k="${t[0]}" min="${t[2]}" max="${t[3]}" step="${t[4]}" value="${tune[t[0]]}" style="width:100%"></div>`).join(''); }
 $('#tList').addEventListener('input',e=>{ const k=e.target.dataset.k; if(!k) return; tune[k]=+e.target.value; const t=TUNE.find(q=>q[0]===k); $('#tv_'+k).textContent=fmtTune(t,tune[k]); saveTune(); });
 $('#btnTune').onclick=()=>{ drawTList(); $('#tdlg').showModal(); };
 $('#tReset').onclick=()=>{ TUNE.forEach(t=>tune[t[0]]=t[5]); saveTune(); drawTList(); };
@@ -1930,6 +1936,10 @@ function neuralEase(){
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
 const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,1.2,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.6,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×']];
 const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); }
+let tPre=[]; try{ tPre=JSON.parse(localStorage.getItem('tunePresets')||'[]')||[]; }catch(e){}
+const saveTPre=()=>{ try{ localStorage.setItem('tunePresets',JSON.stringify(tPre)); }catch(e){} };
+const applyPre=i=>{ const q=tPre[i]; if(!q) return; TUNE.forEach(t=>{ const v=+q.v[t[0]]; tune[t[0]]=isFinite(v)?Math.max(t[2],Math.min(t[3],v)):t[5]; }); saveTune(); };
+let tPreI=-1;
 const saveTune=()=>{ try{ localStorage.setItem('tune',JSON.stringify(tune)); }catch(e){} };
 /* Confort : le relief est limité en ANGLE (à la distance de l'écran), pas en fraction d'écran.
    Derrière l'écran ≤ 0,55° (toujours moins que l'écartement des yeux), devant ≤ 1°. « doux/moyen/fort » ne font que multiplier ces plafonds. */
@@ -2071,8 +2081,9 @@ function drawPanel(){
       x.fillStyle='#fff'; x.font='24px system-ui,sans-serif'; x.fillText(clip(t[1],26),28,y+22);
       x.fillStyle='#7aa2ff'; x.fillText(fmtTune(t,tune[t[0]]),560,y+22);
       [['t-'+t[0],'−',650],['t+'+t[0],'+',770]].forEach(([id,l,bx])=>{ const o={id,x:bx,y:y,w:100,h:46}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover===id?'#3b6cff':'#1a2236'); x.fillStyle='#fff'; x.font='32px system-ui,sans-serif'; x.textAlign='center'; x.fillText(l,o.x+50,o.y+23); x.textAlign='left'; }); });
+    { const o={id:'tpre',x:310,y:300+TUNE.length*52+4,w:420,h:46}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='tpre'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',o.x+210,o.y+23); x.textAlign='left'; }
     { const o={id:'treset',x:28,y:300+TUNE.length*52+4,w:260,h:46}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='treset'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText('Réinitialiser',o.x+130,o.y+23); x.textAlign='left'; }
-    ui.nav=[B.map(b=>b[0]),B2.map(b=>b[0])].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]])); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
+    ui.nav=[B.map(b=>b[0]),B2.map(b=>b[0])].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['tpre','treset']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
     panelTex.needsUpdate=true; return;
   }
   if(MODES[store.mode].q===2){ const o={id:'iadev',x:PW-250,y:PH-62,w:222,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover==='iadev'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText('IA : '+(store.nDev==='cpu'?'processeur':'GPU auto')+' ⇄',o.x+o.w/2,o.y+o.h/2); x.textAlign='left'; }
@@ -2173,6 +2184,7 @@ function act(id){
   else if(id==='mute') toggleMute();
   else if(id==='mode') setMode(modeKeys[(modeKeys.indexOf(store.mode)+1)%modeKeys.length]);
   else if(id==='tune'){ ui.tune=!ui.tune; drawPanel(); }
+  else if(id==='tpre'){ if(tPre.length){ tPreI=(tPreI+1)%tPre.length; applyPre(tPreI); drawPanel(); } }
   else if(id==='treset'){ TUNE.forEach(t=>tune[t[0]]=t[5]); saveTune(); drawPanel(); }
   else if(id[0]==='t'&&(id[1]==='-'||id[1]==='+')){ const t=TUNE.find(q=>q[0]===id.slice(2)); if(t){ tune[t[0]]=Math.round(Math.max(t[2],Math.min(t[3],tune[t[0]]+(id[1]==='+'?1:-1)*t[4]))*100)/100; saveTune(); drawPanel(); } }
   else if(id==='alg'){ const f=famOf(store.mode); setMode(f<0?FAM[1][1]:FAM[(f+1)%FAM.length][FAM[f].indexOf(store.mode)]); }
@@ -2290,7 +2302,7 @@ if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Andro
   const b=$('#btnVR'); b.disabled=false; b.textContent='🥽 VR (navigateur)'; b.title='Ouvre le lecteur dans le navigateur du casque pour la VR';
   $('#btnVRHome').hidden=false;
   b.onclick=()=>{ /* transmet profils + compte au navigateur (dans l'adresse locale, après le #) */
-    const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^(profiles|xt|ui|engine|pt|mode|nDev|tune|last)$|^p:/.test(k)) o[k]=localStorage.getItem(k); }
+    const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^(profiles|xt|ui|engine|pt|mode|nDev|tune|tunePresets|last)$|^p:/.test(k)) o[k]=localStorage.getItem(k); }
     let d=''; try{ d=btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_'); }catch(e){}
     window.IPTVAndroid.openVR(d);
   };
