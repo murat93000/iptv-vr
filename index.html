@@ -412,7 +412,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.6', APP_BUILD='2026-12-09 02:40';
+const APP_VERSION='1.9.7', APP_BUILD='2026-12-09 03:00';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2231,7 +2231,8 @@ async function autoServer(){
   const sp=profiles.find(x=>x.id===sessionStorage.getItem('prof'));
   history.replaceState(null,'');
   if(sp) activateProfile(sp); else { go('profiles'); if(!profiles.length) openProfileDlg(null); }
-  if(impLoad&&xt&&!meta) loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(()=>loadMsg(''));
+  if(impLoad&&xt&&!meta){ const imp=()=>loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(e=>{ loadMsg('Échec du chargement : '+(e&&e.message||e)+' — réessaie avec « + Playlist »'); setTimeout(()=>loadMsg(''),15000); });
+    imp(); }
   if(xt&&meta&&meta.type==='xtream'&&Date.now()-meta.t>864e5) loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(()=>loadMsg(''));
 })();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
