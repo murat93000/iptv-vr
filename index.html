@@ -413,7 +413,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.11.1', APP_BUILD='2026-12-10 01:10';
+const APP_VERSION='1.11.2', APP_BUILD='2026-12-10 01:40';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1900,12 +1900,22 @@ function neuralDone(f){
 }
 // à chaque image : la profondeur affichée glisse vers la dernière analyse (pas de saccade entre deux analyses)
 video.addEventListener('loadstart',()=>{ nCutWait=true; nNext=performance.now()+2500; });
+/* Hybride : profondeur affichée = mélange de la méthode B (stable, toujours disponible) et de l'IA (sépare les objets).
+   Le poids de l'IA monte lentement quand l'analyse est fraîche et retombe vite sur un changement de plan : plus de bascule brutale, plus de moments « 2D ». */
+let nW=0; const nBI=new Int32Array(NW*NH*4), nBW=new Float32Array(NW*NH*4);
+for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const fx=x/(NW-1)*(DW-1), fy=y/(NH-1)*(DH-1), x0=Math.min(DW-2,Math.floor(fx)), y0=Math.min(DH-2,Math.floor(fy)), tx=fx-x0, ty=fy-y0, o=(y*NW+x)*4;
+  nBI[o]=y0*DW+x0; nBI[o+1]=y0*DW+x0+1; nBI[o+2]=(y0+1)*DW+x0; nBI[o+3]=(y0+1)*DW+x0+1;
+  nBW[o]=(1-tx)*(1-ty); nBW[o+1]=tx*(1-ty); nBW[o+2]=(1-tx)*ty; nBW[o+3]=tx*ty; }
 function neuralEase(){
+  nW+=((nCutWait?0:NW_AI)-nW)*(nCutWait?0.35:0.04);
   const data=nTex.image.data;
-  for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const i=y*NW+x; nDisp[i]+=0.18*(nCur[i]-nDisp[i]);
-    const v=Math.max(0,Math.min(255,Math.round(128+nDisp[i]*255))), o=((NH-1-y)*NW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
+  for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const i=y*NW+x, k=i*4; nDisp[i]+=0.18*(nCur[i]-nDisp[i]);
+    const bv=dCur[nBI[k]]*nBW[k]+dCur[nBI[k+1]]*nBW[k+1]+dCur[nBI[k+2]]*nBW[k+2]+dCur[nBI[k+3]]*nBW[k+3];
+    const d=(1-nW)*bv+nW*nDisp[i];
+    const v=Math.max(0,Math.min(255,Math.round(128+d*255))), o=((NH-1-y)*NW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
   nTex.needsUpdate=true;
 }
+const NW_AI=0.6;
 /* Confort : le relief est limité en ANGLE (à la distance de l'écran), pas en fraction d'écran.
    Derrière l'écran ≤ 0,55° (toujours moins que l'écartement des yeux), devant ≤ 1°. « doux/moyen/fort » ne font que multiplier ces plafonds. */
 function stereoK(M){
@@ -2202,7 +2212,7 @@ function loop(){
   pollInput(); grabMove();
   const Mq=MODES[store.mode].q;
   if(Mq){ const now=performance.now(); updateDepth(now);
-    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); if(!nCutWait) tex=nTex; } } }
+    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); tex=nTex; } } }
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
       if(u.kf){ u.kf.value=sk.kf; u.kn.value=sk.kn; u.ts.value.set(1/tex.image.width,1/tex.image.height); }
