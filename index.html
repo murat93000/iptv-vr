@@ -412,7 +412,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.8', APP_BUILD='2026-12-09 03:15';
+const APP_VERSION='1.10.0', APP_BUILD='2026-12-09 23:40';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1733,7 +1733,7 @@ function initThree(){
   document.body.appendChild(renderer.domElement);
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x05060a);
   camera=new THREE.PerspectiveCamera(70,1,0.05,1000);
-  nTex=new THREE.DataTexture(new Uint8Array(DW*DH*4).fill(128),DW,DH,THREE.RGBAFormat);
+  nTex=new THREE.DataTexture(new Uint8Array(NW*NH*4).fill(128),NW,NH,THREE.RGBAFormat);
   nTex.minFilter=nTex.magFilter=THREE.LinearFilter; nTex.generateMipmaps=false; nTex.needsUpdate=true;
   depthTex=new THREE.DataTexture(new Uint8Array(DW*DH*4).fill(128),DW,DH,THREE.RGBAFormat);
   depthTex.minFilter=depthTex.magFilter=THREE.LinearFilter; depthTex.generateMipmaps=false; depthTex.needsUpdate=true;
@@ -1765,7 +1765,7 @@ function initThree(){
   }
 }
 /* --- méthode « stable » : carte de profondeur basse résolution, lissée dans le temps, centrée --- */
-const DW=64, DH=36;
+const DW=64, DH=36, NW=128, NH=72;
 let depthTex=null, nTex=null;
 const dCan=document.createElement('canvas'); dCan.width=DW; dCan.height=DH;
 const dCtx=dCan.getContext('2d',{willReadFrequently:true});
@@ -1802,8 +1802,9 @@ const NEURAL_LIB='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+
 let nLast=0, nStatus='off', nPipe=null, nRaw=null, nDev='', nErr='', nBusy=false, nNext=0, nHave=false, nCnt=0, nT0=0, nHz=0, nMs=0;
 const NEURAL_GAP=350; // pause mini entre deux analyses ; elle grandit si le casque peine (≤ 25 % de charge)
 const NSIZES=[[252,140],[196,112],[154,84]]; let nSz=0, nSlow=0, nCutWait=true; // nCutWait : changement de plan détecté, on garde la méthode B jusqu'à la prochaine analyse IA
-const nDisp=new Float32Array(DW*DH);
-const nCur=new Float32Array(DW*DH), nCan=document.createElement('canvas'); nCan.width=252; nCan.height=140;
+const nDisp=new Float32Array(NW*NH), nShape=new Float32Array(NW*NH);
+let nLo=0, nHi=1, nConv=0.5;
+const nCur=new Float32Array(NW*NH), nCan=document.createElement('canvas'); nCan.width=252; nCan.height=140;
 const nCtx=nCan.getContext('2d',{willReadFrequently:true});
 // Tout le calcul de l'IA se fait dans un Worker : la page (et l'affichage du casque) n'est plus bloquée pendant l'analyse.
 const NEURAL_WORKER=`
@@ -1824,12 +1825,16 @@ self.onmessage=async e=>{
     try{
       try{ const ip=pipe.processor; ip.size={width:m.sw,height:m.sh}; }catch(e2){}
       const img=new RI(new Uint8ClampedArray(m.buf),m.w,m.h,4);
-      const out=await pipe(img), dm=out.depth, W=dm.width, H=dm.height, ch=dm.channels||Math.round(dm.data.length/(W*H))||1, src=dm.data, DW=m.DW, DH=m.DH;
+      const out=await pipe(img), DW=m.DW, DH=m.DH;
+      let src,W,H,ch=1,sc=1;
+      const pd=out.predicted_depth;
+      if(pd&&pd.data&&pd.dims&&pd.dims.length>=2){ const d=pd.dims; H=d[d.length-2]; W=d[d.length-1]; src=pd.data; }
+      else{ const dm=out.depth; W=dm.width; H=dm.height; ch=dm.channels||Math.round(dm.data.length/(W*H))||1; src=dm.data; sc=1/255; }
       const f=new Float32Array(DW*DH);
       for(let y=0;y<DH;y++){ const y0=Math.floor(y*H/DH), y1=Math.max(y0+1,Math.floor((y+1)*H/DH));
         for(let x=0;x<DW;x++){ const x0=Math.floor(x*W/DW), x1=Math.max(x0+1,Math.floor((x+1)*W/DW)); let t=0,n=0;
           for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){ t+=src[(j*W+i)*ch]; n++; }
-          f[y*DW+x]=t/n/255; } }
+          f[y*DW+x]=t/n*sc; } }
       try{ if(out.predicted_depth&&out.predicted_depth.dispose) out.predicted_depth.dispose(); }catch(e3){}
       self.postMessage({t:'depth',data:f},[f.buffer]);
     }catch(err){ self.postMessage({t:'error',msg:String(err&&err.message||err)}); }
@@ -1861,14 +1866,24 @@ function neuralStep(now){
     nCtx.drawImage(video,0,0,nCan.width,nCan.height);
     const id=nCtx.getImageData(0,0,nCan.width,nCan.height);
     nBusy=true; nTIn=performance.now(); nLast=nTIn;
-    nWorker.postMessage({t:'frame',buf:id.data.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW,DH},[id.data.buffer]);
+    nWorker.postMessage({t:'frame',buf:id.data.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[id.data.buffer]);
   }catch(e){ nBusy=false; }
 }
 function neuralDone(f){
-  const tmp=f; let mean=0; for(let i=0;i<tmp.length;i++) mean+=tmp[i]; mean/=tmp.length;
-  let chg=0; for(let i=0;i<tmp.length;i++) chg+=Math.abs((tmp[i]-mean)-nCur[i]); chg/=tmp.length;
-  const cut=!nHave||chg>0.18, a=cut?0.8:0.4;
-  for(let i=0;i<tmp.length;i++){ nCur[i]+=a*((tmp[i]-mean)-nCur[i]); if(cut&&!nHave) nDisp[i]=nCur[i]; }
+  /* f = profondeur relative brute (grand = proche). Normalisation LISSÉE dans le temps (percentiles 3 %/97 %) : plus de « pompage » du relief d'une image à l'autre */
+  const n=f.length, srt=Float32Array.from(f).sort();
+  const lo=srt[Math.floor(n*0.03)], hi=srt[Math.floor(n*0.97)], mid=srt[Math.floor(n*0.70)], r=Math.max(1e-6,hi-lo);
+  let chg=0; if(nHave){ for(let i=0;i<n;i++){ const v=(f[i]-lo)/r; chg+=Math.abs((v<0?0:v>1?1:v)-nShape[i]); } chg/=n; }
+  const cut=!nHave||chg>0.22, ea=cut?1:0.15;
+  nLo+=ea*(lo-nLo); nHi+=ea*(hi-nHi); nConv+=ea*(mid-nConv);
+  const rg=Math.max(1e-6,nHi-nLo), cv=Math.max(0.08,Math.min(0.92,(nConv-nLo)/rg)), a=cut?0.8:0.4;
+  for(let i=0;i<n;i++){
+    let dn=(f[i]-nLo)/rg; dn=dn<0?0:dn>1?1:dn;
+    // le plan de l'écran est placé à ~70 % de la profondeur : la plupart de l'image est derrière l'écran, seuls les objets proches en sortent un peu
+    let t=dn>=cv?(dn-cv)/(1-cv)*0.5:(dn-cv)/cv*0.5;
+    nCur[i]+=a*(t-nCur[i]); if(cut&&!nHave) nDisp[i]=nCur[i];
+    const v=(f[i]-lo)/r; nShape[i]=v<0?0:v>1?1:v;
+  }
   nHave=true; nCnt++; nCutWait=false; const now=performance.now();
   nMs=nMs*0.7+(now-nTIn)*0.3;
   if(nMs>420){ if(++nSlow>=3&&nSz<NSIZES.length-1){ nSz++; nSlow=0; } } else nSlow=0;
@@ -1879,9 +1894,17 @@ function neuralDone(f){
 video.addEventListener('loadstart',()=>{ nCutWait=true; nNext=performance.now()+2500; });
 function neuralEase(){
   const data=nTex.image.data;
-  for(let y=0;y<DH;y++)for(let x=0;x<DW;x++){ const i=y*DW+x; nDisp[i]+=0.18*(nCur[i]-nDisp[i]);
-    const v=Math.max(0,Math.min(255,Math.round(128+nDisp[i]*255))), o=((DH-1-y)*DW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
+  for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const i=y*NW+x; nDisp[i]+=0.18*(nCur[i]-nDisp[i]);
+    const v=Math.max(0,Math.min(255,Math.round(128+nDisp[i]*255))), o=((NH-1-y)*NW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
   nTex.needsUpdate=true;
+}
+/* Confort : le relief est limité en ANGLE (à la distance de l'écran), pas en fraction d'écran.
+   Derrière l'écran ≤ 0,55° (toujours moins que l'écartement des yeux), devant ≤ 1°. « doux/moyen/fort » ne font que multiplier ces plafonds. */
+function stereoK(M){
+  const s=M.p/0.02, asp=(video.videoWidth||16)/(video.videoHeight||9);
+  const W=M.g==='curve'?Math.min(screenH*asp/dist,Math.PI*1.2)*dist:screenH*asp;
+  const t=a=>Math.tan(a*Math.PI/180)*dist*s/2/W;
+  return {kf:t(0.55),kn:t(1.0)};
 }
 function buildScreen(){
   while(group.children.length){ const m=group.children[0]; group.remove(m); m.geometry.dispose(); m.material.dispose(); }
@@ -1906,12 +1929,19 @@ function buildScreen(){
       uv.needsUpdate=true;
     }
     const mat=M.p?new THREE.ShaderMaterial({
-      uniforms:{map:{value:vtex},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p}},
+      uniforms:{map:{value:vtex},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p},kf:{value:stereoK(M).kf},kn:{value:stereoK(M).kn},ts:{value:new THREE.Vector2(1/DW,1/DH)}},
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       // profondeur estimée : bas de l'image = proche, zones claires/détaillées floutées = plus proches ; décalage horizontal opposé par œil
-      fragmentShader:M.q?('uniform sampler2D map;uniform sampler2D dmap;uniform float sgn;uniform float k;varying vec2 vUv;'
-        +'void main(){float d=texture2D(dmap,vUv).r-128.0/255.0;float sh=-sgn*k*d;'
-        +'gl_FragColor=vec4(texture2D(map,vec2(clamp(vUv.x+sh,0.0,1.0),vUv.y)).rgb,1.0);}'):
+      fragmentShader:M.q?('uniform sampler2D map;uniform sampler2D dmap;uniform float sgn;uniform float kf;uniform float kn;uniform vec2 ts;varying vec2 vUv;'
+        // profondeur ré-échantillonnée en suivant les contours de l'image (bords nets), puis décalage corrigé par 2 itérations (moins de doublons aux bords)
+        +'float Lm(vec2 p){return dot(texture2D(map,p).rgb,vec3(.299,.587,.114));}'
+        +'float Dp(vec2 p){float l0=Lm(p);float t=texture2D(dmap,p).r;float w=1.0;'
+        +'vec2 o[4];o[0]=vec2(ts.x,0.);o[1]=vec2(-ts.x,0.);o[2]=vec2(0.,ts.y);o[3]=vec2(0.,-ts.y);'
+        +'for(int i=0;i<4;i++){vec2 q=p+o[i];float dl=Lm(q)-l0;float wq=exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
+        +'return (t/w-128.0/255.0)*2.0;}'
+        +'float S(float u){u=clamp(u,-1.0,1.0);return u>0.0?u*kn:u*kf;}'
+        +'void main(){vec2 p=vUv;for(int i=0;i<2;i++){p.x=vUv.x-sgn*S(Dp(p));}'
+        +'gl_FragColor=vec4(texture2D(map,vec2(clamp(p.x,0.0,1.0),vUv.y)).rgb,1.0);}'):
 'uniform sampler2D map;uniform float sgn;uniform float k;varying vec2 vUv;'
         +'float L(vec2 p){vec3 c=texture2D(map,clamp(p,0.0,1.0)).rgb;return dot(c,vec3(.299,.587,.114));}'
         +'void main(){float a=0.07;float b=0.0;'
@@ -2148,7 +2178,8 @@ function loop(){
   const Mq=MODES[store.mode].q;
   if(Mq){ const now=performance.now(); updateDepth(now);
     let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); if(!nCutWait) tex=nTex; } } }
-    for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap) m.material.uniforms.dmap.value=tex; }
+    const sk=stereoK(MODES[store.mode]);
+    for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex; u.kf.value=sk.kf; u.kn.value=sk.kn; u.ts.value.set(1/tex.image.width,1/tex.image.height); } }
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
   else if(hud.visible&&performance.now()>(ui.hudNext||0)){ ui.hudNext=performance.now()+500; hudDraw(); }
