@@ -412,7 +412,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.9.5', APP_BUILD='2026-12-09 02:10';
+const APP_VERSION='1.9.6', APP_BUILD='2026-12-09 02:40';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1114,6 +1114,12 @@ $('#inUI').onchange=e=>{ store.ui=e.target.value; localStorage.setItem('ui',stor
    ===================================================== */
 const jget=(k,d)=>{ try{ const v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } };
 const jset=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+/* import depuis l'appli Android (#imp=…) : profils + compte, une seule fois */
+let impLoad=false;
+try{ const h=location.hash; if(h.startsWith('#imp=')&&!localStorage.getItem('profiles')){
+  const o=JSON.parse(decodeURIComponent(escape(atob(h.slice(5).replace(/-/g,'+').replace(/_/g,'/')))));
+  for(const k in o) localStorage.setItem(k,o[k]); impLoad=true; }
+  if(h.startsWith('#imp=')) history.replaceState(null,'',location.pathname+location.search); }catch(e){}
 let profiles=jget('profiles',[]), profile=null, kidRe=null, manage=false;
 let allLive=[], movies=[], series=[], mv=[], sv=[], meta=null, xt=jget('xt',null);
 let hist={}, mylist=new Set();
@@ -2179,7 +2185,11 @@ if(navigator.xr){
 }else{ $('#btnVR').title='WebXR indisponible dans ce navigateur.'; }
 if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Android : la VR s'ouvre dans le navigateur du casque, servi par l'appli elle-même */
   const b=$('#btnVR'); b.disabled=false; b.textContent='🥽 VR (navigateur)'; b.title='Ouvre le lecteur dans le navigateur du casque pour la VR';
-  b.onclick=()=>{ window.IPTVAndroid.openVR(); };
+  b.onclick=()=>{ /* transmet profils + compte au navigateur (dans l'adresse locale, après le #) */
+    const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^(profiles|xt|ui|engine|pt|mode|nDev|last)$|^p:/.test(k)) o[k]=localStorage.getItem(k); }
+    let d=''; try{ d=btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_'); }catch(e){}
+    window.IPTVAndroid.openVR(d);
+  };
 }
 
 /* ---------- démarrage ---------- */
@@ -2221,6 +2231,7 @@ async function autoServer(){
   const sp=profiles.find(x=>x.id===sessionStorage.getItem('prof'));
   history.replaceState(null,'');
   if(sp) activateProfile(sp); else { go('profiles'); if(!profiles.length) openProfileDlg(null); }
+  if(impLoad&&xt&&!meta) loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(()=>loadMsg(''));
   if(xt&&meta&&meta.type==='xtream'&&Date.now()-meta.t>864e5) loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(()=>loadMsg(''));
 })();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){

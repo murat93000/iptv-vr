@@ -36,12 +36,12 @@ public class MainActivity extends Activity {
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build();
 
     public class Bridge {
-        @JavascriptInterface public String version() { return "1.1"; }
-        @JavascriptInterface public void openVR() {
+        @JavascriptInterface public String version() { return "1.2"; }
+        @JavascriptInterface public void openVR(final String data) {
             runOnUiThread(() -> {
                 startProxy();
                 new android.os.Handler().postDelayed(() -> {
-                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:" + LocalServer.PORT + "/")).addCategory(android.content.Intent.CATEGORY_BROWSABLE)); }
+                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:" + LocalServer.PORT + "/" + (data != null && !data.isEmpty() ? "#imp=" + data : ""))).addCategory(android.content.Intent.CATEGORY_BROWSABLE)); }
                     catch (Exception e) { }
                 }, 400);
             });
