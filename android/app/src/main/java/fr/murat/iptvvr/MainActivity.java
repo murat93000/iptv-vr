@@ -94,7 +94,22 @@ public class MainActivity extends Activity {
         };
         web.setWebChromeClient(chrome);
         startProxy();
+        if (isQuest() && b == null) { // casque : une seule appli — on ouvre directement le lecteur dans le navigateur (VR), cet écran se ferme
+            LocalServer.ensureStarted();
+            new android.os.Handler().postDelayed(() -> {
+                try {
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:" + LocalServer.PORT + "/")).addCategory(android.content.Intent.CATEGORY_BROWSABLE));
+                    finish();
+                } catch (Exception e) { web.loadUrl(HOME); }
+            }, 500);
+            return;
+        }
         if (b != null) web.restoreState(b); else web.loadUrl(HOME);
+    }
+
+    private static boolean isQuest() {
+        String m = (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL).toLowerCase();
+        return m.contains("oculus") || m.contains("quest") || m.contains("meta");
     }
 
     private void startProxy() {

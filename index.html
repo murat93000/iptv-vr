@@ -274,6 +274,7 @@ html.tv .cat{font-size:20px;min-height:64px}
       <button data-go="home">Accueil</button><button data-go="live">TV en direct</button><button data-go="movies">Films</button><button data-go="series">Séries</button><button data-go="search">🔍 Recherche</button>
     </nav>
     <span class="sp"></span>
+    <button id="btnVRHome" title="Lancer en VR" hidden>🥽 VR</button>
     <button id="btnCfg" title="Réglages et playlist">⚙</button>
     <button id="btnWho" title="Changer de profil"></button>
   </header>
@@ -412,7 +413,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.10.0', APP_BUILD='2026-12-09 23:40';
+const APP_VERSION='1.10.1', APP_BUILD='2026-12-10 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1688,9 +1689,11 @@ const MODES={
   'q3dm':    {n:'2D→3D stable (moyen)',    g:'plane',s:'',p:0.020,q:1},
   'q3d2':    {n:'2D→3D stable (fort)',     g:'plane',s:'',p:0.030,q:1},
   'q3dc':    {n:'2D→3D stable incurvé',    g:'curve',s:'',p:0.012,q:1},
+  'q3dx':    {n:'2D→3D stable (très fort)', g:'plane',s:'',p:0.042,q:1},
   'n3d':     {n:'2D→3D IA (doux) ★test',    g:'plane',s:'',p:0.014,q:2},
   'n3dm':    {n:'2D→3D IA (moyen) ★test',   g:'plane',s:'',p:0.022,q:2},
   'n3d2':    {n:'2D→3D IA (fort) ★test',    g:'plane',s:'',p:0.032,q:2},
+  'n3dx':    {n:'2D→3D IA (très fort) ★test', g:'plane',s:'',p:0.046,q:2},
   'n3dc':    {n:'2D→3D IA incurvé ★test',   g:'curve',s:'',p:0.014,q:2},
   'flat-sbs':{n:'3D côte à côte (plat)',   g:'plane',s:'sbs'},
   'flat-tb': {n:'3D haut/bas (plat)',      g:'plane',s:'tb'},
@@ -2104,7 +2107,7 @@ function onSelect(ct){
   if(!ui.open){ togglePanel(true); return; }
   if(hand==='left'&&ui.focusOn){ const id=focusId(); if(id) act(id); ui.until=performance.now()+20000; }
 }
-const FAM=[['p3d','p3dm','p3d2','p3dc'],['q3d','q3dm','q3d2','q3dc'],['n3d','n3dm','n3d2','n3dc']];
+const FAM=[['p3d','p3dm','p3d2','p3dc','p3d2'],['q3d','q3dm','q3d2','q3dc','q3dx'],['n3d','n3dm','n3d2','n3dc','n3dx']];
 const famOf=k=>FAM.findIndex(f=>f.includes(k));
 function act(id){
   if(id==='prev') step(-1);
@@ -2114,7 +2117,7 @@ function act(id){
   else if(id==='mute') toggleMute();
   else if(id==='mode') setMode(modeKeys[(modeKeys.indexOf(store.mode)+1)%modeKeys.length]);
   else if(id==='alg'){ const f=famOf(store.mode); setMode(f<0?FAM[1][1]:FAM[(f+1)%3][FAM[f].indexOf(store.mode)]); }
-  else if(id==='d3'){ const f=Math.max(0,famOf(store.mode)); const cyc=MODES[store.mode].g==='curve'?['curved',FAM[f][3]]:['flat',FAM[f][0],FAM[f][1],FAM[f][2]]; const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
+  else if(id==='d3'){ const f=Math.max(0,famOf(store.mode)); const cyc=MODES[store.mode].g==='curve'?['curved',FAM[f][3]]:[...new Set(['flat',FAM[f][0],FAM[f][1],FAM[f][2],FAM[f][4]])]; const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
   else if(id==='iadev'){ store.nDev=store.nDev==='cpu'?'auto':'cpu'; localStorage.setItem('nDev',store.nDev); nStatus='off'; nHave=false; nCutWait=true; nSz=0; loadNeural(); }
   else if(id==='bk') seekBy(-10);
   else if(id==='fw') seekBy(10);
@@ -2204,18 +2207,27 @@ async function toggleVR(){
   }catch(e){ showMsg('VR impossible : '+e.message); }
 }
 $('#btnVR').onclick=toggleVR;
+/* bouton « 🥽 VR » de l'accueil : ouvre la dernière chaîne et lance la VR directement (une seule appli à ouvrir) */
+$('#btnVRHome').onclick=()=>{
+  if(window.IPTVAndroid&&!navigator.xr){ $('#btnVR').click(); return; }
+  if(xrSession){ xrSession.end(); return; }
+  if(!current){ const last=localStorage.getItem('last'), c=(last&&allLive.find(x=>x.url===last))||allLive[0]; if(c) goLive(c); else go('live'); }
+  else if(curView!=='live'&&curView!=='player') go('live');
+  toggleVR();
+};
 function setPT(v){ store.pt=!!v; localStorage.setItem('pt',v?'1':''); const b=$('#btnPT'); if(b) b.textContent=v?'👁 Fond réel : oui':'👁 Fond réel : non'; if(ui.open) drawPanel(); }
 $('#btnPT').onclick=()=>setPT(!store.pt);
 setPT(!!store.pt);
 if(navigator.xr){
   navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
-    $('#btnVR').disabled=!ok;
+    $('#btnVR').disabled=!ok; $('#btnVRHome').hidden=!ok;
     if(ok){ vrHint=' · Casque : poignée maintenue = déplacer l\'écran · stick gauche ◀▶ = −/+10 s · clic stick = barre d\'avancement · X (manette gauche) ou pincement de la main gauche = ouvrir/fermer la tablette de réglages · stick gauche = naviguer, gâchette gauche = valider · rayon de la manette droite ou pincement main droite = cliquer · A/B chaîne suivante/précédente · Y muet · sticks : taille / distance (écran).'; setHint(); }
     else $('#btnVR').title='Ouvre cette page dans le navigateur du casque (Meta Quest Browser, Pico, Vision Pro…).';
   }).catch(()=>{});
 }else{ $('#btnVR').title='WebXR indisponible dans ce navigateur.'; }
 if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Android : la VR s'ouvre dans le navigateur du casque, servi par l'appli elle-même */
   const b=$('#btnVR'); b.disabled=false; b.textContent='🥽 VR (navigateur)'; b.title='Ouvre le lecteur dans le navigateur du casque pour la VR';
+  $('#btnVRHome').hidden=false;
   b.onclick=()=>{ /* transmet profils + compte au navigateur (dans l'adresse locale, après le #) */
     const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^(profiles|xt|ui|engine|pt|mode|nDev|last)$|^p:/.test(k)) o[k]=localStorage.getItem(k); }
     let d=''; try{ d=btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_'); }catch(e){}
