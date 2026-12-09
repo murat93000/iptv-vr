@@ -1,4 +1,4 @@
-const C = 'iptvvr-v27';
+const C = 'iptvvr-v28';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -413,7 +413,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.10.1', APP_BUILD='2026-12-10 00:10';
+const APP_VERSION='1.11.0', APP_BUILD='2026-12-10 00:40';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1690,6 +1690,11 @@ const MODES={
   'q3d2':    {n:'2D→3D stable (fort)',     g:'plane',s:'',p:0.030,q:1},
   'q3dc':    {n:'2D→3D stable incurvé',    g:'curve',s:'',p:0.012,q:1},
   'q3dx':    {n:'2D→3D stable (très fort)', g:'plane',s:'',p:0.042,q:1},
+  'h3d':     {n:'Relief tête IA (doux) ★test',   g:'plane',s:'',p:0.014,q:2,h:1},
+  'h3dm':    {n:'Relief tête IA (moyen) ★test',  g:'plane',s:'',p:0.022,q:2,h:1},
+  'h3d2':    {n:'Relief tête IA (fort) ★test',   g:'plane',s:'',p:0.032,q:2,h:1},
+  'h3dc':    {n:'Relief tête IA incurvé ★test',  g:'curve',s:'',p:0.014,q:2,h:1},
+  'h3dx':    {n:'Relief tête IA (très fort) ★test', g:'plane',s:'',p:0.046,q:2,h:1},
   'n3d':     {n:'2D→3D IA (doux) ★test',    g:'plane',s:'',p:0.014,q:2},
   'n3dm':    {n:'2D→3D IA (moyen) ★test',   g:'plane',s:'',p:0.022,q:2},
   'n3d2':    {n:'2D→3D IA (fort) ★test',    g:'plane',s:'',p:0.032,q:2},
@@ -1909,6 +1914,13 @@ function stereoK(M){
   const t=a=>Math.tan(a*Math.PI/180)*dist*s/2/W;
   return {kf:t(0.55),kn:t(1.0)};
 }
+/* Relief « tête » : l'écran est déformé en profondeur (le long des rayons issus de ta position de départ). Le décalage entre les yeux ET la parallaxe quand tu bouges la tête sont alors géométriquement corrects.
+   Mêmes plafonds de confort que ci-dessus, exprimés en distance : disparité = IPD·z/(D±z). */
+function stereoZ(M){
+  const s=M.p/0.02, IPD=0.063, D=dist;
+  const mf=Math.min(Math.tan(0.55*Math.PI/180)*D*s,IPD*0.8), mn=Math.tan(1.0*Math.PI/180)*D*s;
+  return {zf:mf*D/(IPD-mf), zn:mn*D/(IPD+mn)};
+}
 function buildScreen(){
   while(group.children.length){ const m=group.children[0]; group.remove(m); m.geometry.dispose(); m.material.dispose(); }
   const M=MODES[store.mode];
@@ -1917,8 +1929,8 @@ function buildScreen(){
   const aspect=ew/eh;
   const make=eye=>{
     let geo;
-    if(M.g==='plane') geo=new THREE.PlaneGeometry(screenH*aspect,screenH);
-    else if(M.g==='curve'){ const L=Math.min(screenH*aspect/dist,Math.PI*1.2); geo=new THREE.CylinderGeometry(dist,dist,screenH,96,1,true,Math.PI-L/2,L); geo.scale(-1,1,1); }
+    if(M.g==='plane') geo=M.h?new THREE.PlaneGeometry(screenH*aspect,screenH,NW,NH):new THREE.PlaneGeometry(screenH*aspect,screenH);
+    else if(M.g==='curve'){ const L=Math.min(screenH*aspect/dist,Math.PI*1.2); geo=new THREE.CylinderGeometry(dist,dist,screenH,M.h?NW:96,M.h?NH:1,true,Math.PI-L/2,L); geo.scale(-1,1,1); }
     else if(M.g==='s180'){ geo=new THREE.SphereGeometry(50,64,48,Math.PI,Math.PI); geo.scale(-1,1,1); }
     else { geo=new THREE.SphereGeometry(50,64,48,Math.PI/2,Math.PI*2); geo.scale(-1,1,1); }
     if(eye&&M.s){ // eye 1 = gauche, 2 = droit
@@ -1931,7 +1943,15 @@ function buildScreen(){
       }
       uv.needsUpdate=true;
     }
-    const mat=M.p?new THREE.ShaderMaterial({
+    const mat=M.h?new THREE.ShaderMaterial({
+      uniforms:{map:{value:vtex},dmap:{value:depthTex},zf:{value:0},zn:{value:0},P0:{value:new THREE.Vector3(0,1.6,0)}},
+      side:THREE.DoubleSide,
+      vertexShader:'uniform sampler2D dmap;uniform float zf;uniform float zn;uniform vec3 P0;varying vec2 vUv;'
+        +'void main(){vUv=uv;float d=clamp((texture2D(dmap,uv).r-128.0/255.0)*2.0,-1.0,1.0);'
+        +'vec3 r=(modelMatrix*vec4(position,1.0)).xyz-P0;float L=length(r);float zb=d>0.0?-d*zn:-d*zf;'
+        +'float sc=max(0.3,1.0+zb/L);gl_Position=projectionMatrix*viewMatrix*vec4(P0+r*sc,1.0);}',
+      fragmentShader:'uniform sampler2D map;varying vec2 vUv;void main(){gl_FragColor=vec4(texture2D(map,vUv).rgb,1.0);}'
+    }):M.p?new THREE.ShaderMaterial({
       uniforms:{map:{value:vtex},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p},kf:{value:stereoK(M).kf},kn:{value:stereoK(M).kn},ts:{value:new THREE.Vector2(1/DW,1/DH)}},
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       // profondeur estimée : bas de l'image = proche, zones claires/détaillées floutées = plus proches ; décalage horizontal opposé par œil
@@ -1957,7 +1977,7 @@ function buildScreen(){
     if(eye) mesh.layers.set(eye);
     return mesh;
   };
-  if(M.s||M.p){ group.add(make(1)); group.add(make(2)); } else group.add(make(0));
+  if(M.h) group.add(make(0)); else if(M.s||M.p){ group.add(make(1)); group.add(make(2)); } else group.add(make(0));
 }
 const clip=(s,n)=>{ s=String(s); return s.length>n?s.slice(0,n-1)+'…':s; };
 function drawBar(x,bx,by,bw,bh,kr,fs,hov){
@@ -2107,7 +2127,7 @@ function onSelect(ct){
   if(!ui.open){ togglePanel(true); return; }
   if(hand==='left'&&ui.focusOn){ const id=focusId(); if(id) act(id); ui.until=performance.now()+20000; }
 }
-const FAM=[['p3d','p3dm','p3d2','p3dc','p3d2'],['q3d','q3dm','q3d2','q3dc','q3dx'],['n3d','n3dm','n3d2','n3dc','n3dx']];
+const FAM=[['p3d','p3dm','p3d2','p3dc','p3d2'],['q3d','q3dm','q3d2','q3dc','q3dx'],['n3d','n3dm','n3d2','n3dc','n3dx'],['h3d','h3dm','h3d2','h3dc','h3dx']];
 const famOf=k=>FAM.findIndex(f=>f.includes(k));
 function act(id){
   if(id==='prev') step(-1);
@@ -2116,7 +2136,7 @@ function act(id){
   else if(id==='fav'){ if(vodCtx) toggleList(vodCtx.favKey); else if(current) toggleFav(current.url); }
   else if(id==='mute') toggleMute();
   else if(id==='mode') setMode(modeKeys[(modeKeys.indexOf(store.mode)+1)%modeKeys.length]);
-  else if(id==='alg'){ const f=famOf(store.mode); setMode(f<0?FAM[1][1]:FAM[(f+1)%3][FAM[f].indexOf(store.mode)]); }
+  else if(id==='alg'){ const f=famOf(store.mode); setMode(f<0?FAM[1][1]:FAM[(f+1)%FAM.length][FAM[f].indexOf(store.mode)]); }
   else if(id==='d3'){ const f=Math.max(0,famOf(store.mode)); const cyc=MODES[store.mode].g==='curve'?['curved',FAM[f][3]]:[...new Set(['flat',FAM[f][0],FAM[f][1],FAM[f][2],FAM[f][4]])]; const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
   else if(id==='iadev'){ store.nDev=store.nDev==='cpu'?'auto':'cpu'; localStorage.setItem('nDev',store.nDev); nStatus='off'; nHave=false; nCutWait=true; nSz=0; loadNeural(); }
   else if(id==='bk') seekBy(-10);
@@ -2181,8 +2201,10 @@ function loop(){
   const Mq=MODES[store.mode].q;
   if(Mq){ const now=performance.now(); updateDepth(now);
     let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); if(!nCutWait) tex=nTex; } } }
-    const sk=stereoK(MODES[store.mode]);
-    for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex; u.kf.value=sk.kf; u.kn.value=sk.kn; u.ts.value.set(1/tex.image.width,1/tex.image.height); } }
+    const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
+    for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
+      if(u.kf){ u.kf.value=sk.kf; u.kn.value=sk.kn; u.ts.value.set(1/tex.image.width,1/tex.image.height); }
+      if(u.zf){ u.zf.value=sz.zf; u.zn.value=sz.zn; } } }
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
   else if(hud.visible&&performance.now()>(ui.hudNext||0)){ ui.hudNext=performance.now()+500; hudDraw(); }
