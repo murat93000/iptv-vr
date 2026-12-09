@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customCb;
     private FrameLayout root;
+    private WebChromeClient chrome;
     private final OkHttpClient http = new OkHttpClient.Builder()
             .followRedirects(true).followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build();
@@ -75,7 +76,7 @@ public class MainActivity extends Activity {
                 return h != null && !h.equals("murat93000.github.io");
             }
         });
-        web.setWebChromeClient(new WebChromeClient() {
+        chrome = new WebChromeClient() {
             @Override public void onShowCustomView(View v, CustomViewCallback cb) {
                 if (customView != null) { cb.onCustomViewHidden(); return; }
                 customView = v; customCb = cb;
@@ -90,7 +91,8 @@ public class MainActivity extends Activity {
                 web.setVisibility(View.VISIBLE);
                 hideBars(false);
             }
-        });
+        };
+        web.setWebChromeClient(chrome);
         if (b != null) web.restoreState(b); else web.loadUrl(HOME);
     }
 
@@ -106,7 +108,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
     @Override public void onBackPressed() {
-        if (customView != null) { web.getWebChromeClient().onHideCustomView(); return; }
+        if (customView != null) { chrome.onHideCustomView(); return; }
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
 
