@@ -422,7 +422,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.13.0', APP_BUILD='2026-12-10 23:30';
+const APP_VERSION='1.13.1', APP_BUILD='2026-12-11 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1934,7 +1934,7 @@ function neuralEase(){
   nTex.needsUpdate=true;
 }
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
-const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,1.2,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.6,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,'']];
+const TUNE=[['str','Force du relief',0.2,2,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.6,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,'']];
 const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); }
 let tPre=[]; try{ tPre=JSON.parse(localStorage.getItem('tunePresets')||'[]')||[]; }catch(e){}
 const saveTPre=()=>{ try{ localStorage.setItem('tunePresets',JSON.stringify(tPre)); }catch(e){} };
@@ -1946,14 +1946,14 @@ const saveTune=()=>{ try{ localStorage.setItem('tune',JSON.stringify(tune)); }ca
 function stereoK(M){
   const s=M.p/0.02*tune.str, asp=(video.videoWidth||16)/(video.videoHeight||9);
   const W=M.g==='curve'?Math.min(screenH*asp/dist,Math.PI*1.2)*dist:screenH*asp;
-  const t=a=>Math.tan(a*Math.PI/180)*dist*s/2/W;
-  return {kf:t(tune.far),kn:t(tune.near)};
+  const t=(a,cap)=>Math.tan(Math.min(a*s,cap)*Math.PI/180)*dist/2/W;  // plafonds absolus : au-delà, les yeux ne fusionnent plus (strabisme)
+  return {kf:t(tune.far,0.9),kn:t(tune.near,1.2)};
 }
 /* Relief « tête » : l'écran est déformé en profondeur (le long des rayons issus de ta position de départ). Le décalage entre les yeux ET la parallaxe quand tu bouges la tête sont alors géométriquement corrects.
    Mêmes plafonds de confort que ci-dessus, exprimés en distance : disparité = IPD·z/(D±z). */
 function stereoZ(M){
   const s=M.p/0.02*tune.str, IPD=0.063, D=dist;
-  const mf=Math.min(Math.tan(tune.far*Math.PI/180)*D*s,IPD*0.8), mn=Math.tan(tune.near*Math.PI/180)*D*s;
+  const mf=Math.min(Math.tan(Math.min(tune.far*s,0.9)*Math.PI/180)*D,IPD*0.8), mn=Math.tan(Math.min(tune.near*s,1.2)*Math.PI/180)*D;
   return {zf:Math.min(mf*D/(IPD-mf),3)*tune.mesh, zn:Math.min(mn*D/(IPD+mn),1.5)*tune.mesh};
 }
 function buildScreen(){
@@ -1996,8 +1996,10 @@ function buildScreen(){
         // profondeur ré-échantillonnée en suivant les contours de l'image (bords nets), puis décalage corrigé par 2 itérations (moins de doublons aux bords)
         +'float Lm(vec2 p){return dot(texture2D(map,p).rgb,vec3(.299,.587,.114));}'
         +'float Dp(vec2 p){float l0=Lm(p);float t=texture2D(dmap,p).r;float w=1.0;'
+        +'vec2 o2[4];o2[0]=vec2(ts.x,ts.y)*3.0;o2[1]=vec2(-ts.x,ts.y)*3.0;o2[2]=vec2(ts.x,-ts.y)*3.0;o2[3]=vec2(-ts.x,-ts.y)*3.0;'
         +'vec2 o[4];o[0]=vec2(ts.x,0.);o[1]=vec2(-ts.x,0.);o[2]=vec2(0.,ts.y);o[3]=vec2(0.,-ts.y);'
         +'for(int i=0;i<4;i++){vec2 q=p+o[i];float dl=Lm(q)-l0;float wq=exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
+        +'for(int i=0;i<4;i++){vec2 q=p+o2[i];float dl=Lm(q)-l0;float wq=0.7*exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
         +'return (t/w-128.0/255.0)*2.0;}'
         +'float S(float u){u=clamp(u,-1.0,1.0);u=mix(u,(u-1.0)*0.5,win);return u>0.0?u*kn:u*kf;}'
         +'void main(){vec2 p=vUv;for(int i=0;i<2;i++){p.x=vUv.x-sgn*S(Dp(p));}'
@@ -2078,12 +2080,14 @@ function drawPanel(){
   { const o={id:'seek',x:150,y:252,w:PW-300,h:34}; if(hasSeek) ui.btns.push(o); drawBar(x,o.x,o.y+17,o.w,18,14,24,ui.hover==='seek'); }
   if(ui.tune){
     x.textAlign='left'; TUNE.forEach((t,i)=>{ const y=300+i*43;
+      if(ui.focusOn&&ui.fr-2===i){ rr(x,18,y-3,PW-36,42,10,'#1f3166'); }
       x.fillStyle='#fff'; x.font='24px system-ui,sans-serif'; x.fillText(clip(t[1],26),28,y+19);
       x.fillStyle='#7aa2ff'; x.fillText(fmtTune(t,tune[t[0]]),560,y+19);
       [['t-'+t[0],'−',650],['t+'+t[0],'+',770]].forEach(([id,l,bx])=>{ const o={id,x:bx,y:y,w:100,h:38}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover===id?'#3b6cff':'#1a2236'); x.fillStyle='#fff'; x.font='32px system-ui,sans-serif'; x.textAlign='center'; x.fillText(l,o.x+50,o.y+19); x.textAlign='left'; }); });
     { const o={id:'tpre',x:300,y:300+TUNE.length*43+2,w:430,h:40}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='tpre'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',o.x+210,o.y+20); x.textAlign='left'; }
     { const o={id:'t2d',x:740,y:300+TUNE.length*43+2,w:256,h:40}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='t2d'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',o.x+128,o.y+20); x.textAlign='left'; }
     { const o={id:'treset',x:28,y:300+TUNE.length*43+2,w:260,h:40}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='treset'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText('Réinitialiser',o.x+130,o.y+20); x.textAlign='left'; }
+    x.fillStyle='#9aa4bd'; x.font='19px system-ui,sans-serif'; x.fillText('Stick gauche ▲▼ : choisir · Gâchette + stick ◀▶ : régler',28,PH-22);
     ui.nav=[B.map(b=>b[0]),B2.map(b=>b[0])].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['treset','tpre','t2d']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
     panelTex.needsUpdate=true; return;
   }
@@ -2173,7 +2177,7 @@ function onSelect(ct){
   if(h){ const b=btnAt(h); if(b){ if(b.id==='seek'){ const t=timeline(); if(t) video.currentTime=t.a+clamp((h.uv.x*PW-b.x)/b.w,0,1)*(t.b-t.a); drawPanel(); } else act(b.id); } ui.until=performance.now()+20000; return; }
   if(isHand){ if(hand==='left') togglePanel(); else if(!ui.open) togglePanel(true); return; } // pincement : main gauche = ouvrir/fermer la tablette, main droite = cliquer
   if(!ui.open){ togglePanel(true); return; }
-  if(hand==='left'&&ui.focusOn){ const id=focusId(); if(id) act(id); ui.until=performance.now()+20000; }
+  if(hand==='left'&&ui.focusOn){ const id=focusId(); if(id&&!(ui.tune&&/^t[-+]/.test(id))) act(id); ui.until=performance.now()+20000; }
 }
 const FAM=[['p3d','p3dm','p3d2','p3dc','p3d2'],['q3d','q3dm','q3d2','q3dc','q3dx'],['n3d','n3dm','n3d2','n3dc','n3dx'],['h3d','h3dm','h3d2','h3dc','h3dx']];
 const famOf=k=>FAM.findIndex(f=>f.includes(k));
@@ -2243,6 +2247,9 @@ function pollInput(){
     const p=i=>!!(b[i]&&b[i].pressed);
     if(!ui.open&&h==='left'&&timeline()&&Math.abs(sx)>0.7&&Math.abs(sx)>Math.abs(sy)){ if(edge(h,'sk'+(sx>0?1:-1),true)){ seekBy(sx>0?10:-10); hudShow(vodCtx?vodCtx.name:(current?current.name:''),vodCtx?(vodCtx.sub||''):'',4000); } }
     else if(h==='left'){ prevBtn[h+'sk1']=false; prevBtn[h+'sk-1']=false; }
+    if(ui.open&&ui.tune&&p(0)&&Math.abs(sx)>0.35){ const now=performance.now(); if(now>(ui.tAdj||0)){ ui.tAdj=now+(Math.abs(sx)>0.85?80:190);
+      const hv=ui.hover&&/^t[-+]/.test(ui.hover)?ui.hover:null; const ti=ui.focusOn?ui.fr-2:(hv?TUNE.findIndex(q=>q[0]===hv.slice(2)):-1), t=TUNE[ti];
+      if(t){ tune[t[0]]=Math.round(clamp(tune[t[0]]+(sx>0?1:-1)*t[4],t[2],t[3])*100)/100; saveTune(); drawPanel(); } } }
     if(edge(h,3,p(3))&&!ui.open) hudShow(vodCtx?vodCtx.name:(current?current.name:''),vodCtx?(vodCtx.sub||''):'',6000);
     if(edge(h,4,p(4))){ if(h==='right') step(1); else togglePanel(); }
     if(edge(h,5,p(5))){ if(h==='right') step(-1); else { toggleMute(); hudShow(video.muted?'Son coupé':'Son activé'); } }
