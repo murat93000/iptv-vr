@@ -423,7 +423,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.14.2', APP_BUILD='2026-12-11 01:30';
+const APP_VERSION='1.14.3', APP_BUILD='2026-12-11 02:00';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1930,7 +1930,7 @@ for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const fx=x/(NW-1)*(DW-1), fy=y/(NH-1
 function neuralEase(){
   /* la profondeur ne peut changer que lentement (les yeux ne supportent pas les sauts de disparité) ; plus vite seulement après un changement de plan */
   const nCap=nCutWait?0.02:0.0035, nGain=nCutWait?0.2:0.05;
-  nW+=((nCutWait?0:tune.ai)-nW)*(nCutWait?0.35:0.04);
+  nW+=((nCutWait?tune.ai*0.7:tune.ai)-nW)*0.03; // jamais de bascule brutale vers B : le poids de l'IA ne varie que doucement
   const data=nTex.image.data;
   for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const i=y*NW+x, k=i*4; { const df=nCur[i]-nDisp[i], st=Math.max(-nCap,Math.min(nCap,nGain*df)); nDisp[i]+=st; }
     const bv=dCur[nBI[k]]*nBW[k]+dCur[nBI[k+1]]*nBW[k+1]+dCur[nBI[k+2]]*nBW[k+2]+dCur[nBI[k+3]]*nBW[k+3];
@@ -2074,7 +2074,7 @@ function drawPanel(){
   // 2e rangée : avance/recul, hauteur et taille de l'écran, fond réel
   const B2=[['bk','⏪ 10 s'],['fw','10 s ⏩'],['sup','Écran ▲'],['sdn','Écran ▼'],['smin','Taille −'],['splus','Taille +'],['alg',['Méthode A','Méthode B','Méthode C IA'][Math.max(0,famOf(store.mode))]],['pt',store.pt?'Réel : oui':'Réel : non'],['tune',ui.tune?'Retour':'Réglages 3D']];
   const bw2=(PW-56-gap*(B2.length-1))/B2.length;
-  B2.forEach((b,i)=>{
+  if(!ui.tune) B2.forEach((b,i)=>{
     const o={id:b[0],x:28+i*(bw2+gap),y:174,w:bw2,h:62}; ui.btns.push(o);
     rr(x,o.x,o.y,o.w,o.h,14,ui.hover===o.id?'#3b6cff':'#151b2b');
     x.fillStyle=(b[0]==='bk'||b[0]==='fw')&&!timeline()?'#5b6580':'#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText(b[1],o.x+o.w/2,o.y+o.h/2);
@@ -2082,18 +2082,23 @@ function drawPanel(){
   x.textAlign='left';
   // barre de progression (films / séries)
   const tl=timeline(), hasSeek=!!tl;
-  { const o={id:'seek',x:150,y:252,w:PW-300,h:34}; if(hasSeek) ui.btns.push(o); drawBar(x,o.x,o.y+17,o.w,18,14,24,ui.hover==='seek'); }
+  if(!ui.tune){ const o={id:'seek',x:150,y:252,w:PW-300,h:34}; if(hasSeek) ui.btns.push(o); drawBar(x,o.x,o.y+17,o.w,18,14,24,ui.hover==='seek'); }
   if(ui.tune){
-    x.textAlign='left'; TUNE.forEach((t,i)=>{ const y=300+i*38;
-      if(ui.focusOn&&ui.fr-2===i){ rr(x,18,y-3,PW-36,42,10,'#1f3166'); }
-      x.fillStyle='#fff'; x.font='24px system-ui,sans-serif'; x.fillText(clip(t[1],26),28,y+19);
-      x.fillStyle='#7aa2ff'; x.fillText(fmtTune(t,tune[t[0]]),560,y+19);
-      [['t-'+t[0],'−',650],['t+'+t[0],'+',770]].forEach(([id,l,bx])=>{ const o={id,x:bx,y:y,w:100,h:38}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover===id?'#3b6cff':'#1a2236'); x.fillStyle='#fff'; x.font='32px system-ui,sans-serif'; x.textAlign='center'; x.fillText(l,o.x+50,o.y+19); x.textAlign='left'; }); });
-    { const o={id:'tpre',x:300,y:300+TUNE.length*38+2,w:430,h:40}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='tpre'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',o.x+210,o.y+20); x.textAlign='left'; }
-    { const o={id:'t2d',x:740,y:300+TUNE.length*38+2,w:256,h:40}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='t2d'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',o.x+128,o.y+20); x.textAlign='left'; }
-    { const o={id:'treset',x:28,y:300+TUNE.length*38+2,w:260,h:40}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover==='treset'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText('Réinitialiser',o.x+130,o.y+20); x.textAlign='left'; }
-    x.fillStyle='#9aa4bd'; x.font='19px system-ui,sans-serif'; x.fillText('Stick gauche ▲▼ : choisir · Gâchette + stick ◀▶ : régler',28,PH-44); x.fillStyle=(nStatus==='ready'&&MODES[store.mode].q===2)?'#7be28f':'#ffb36b'; x.fillText(clip(aiState(),60),28,PH-20);
-    ui.nav=[B.map(b=>b[0]),B2.map(b=>b[0])].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['treset','tpre','t2d']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
+    const btn=(id,lbl,bx,by,bw,bh,on)=>{ const o={id,x:bx,y:by,w:bw,h:bh}; if(id) ui.btns.push(o); rr(x,bx,by,bw,bh,12,on?'#2b4fd6':(id&&ui.hover===id?'#3b6cff':'#151b2b')); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(lbl,bx+bw/2,by+bh/2); x.textAlign='left'; };
+    // onglets
+    btn('tune','◀ Chaînes',28,176,250,52,false); btn('','🎚 Réglages 3D',288,176,300,52,true); btn('t2d',famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',598,176,398,52,false);
+    x.textAlign='left'; const y0=246, rh=40;
+    TUNE.forEach((t,i)=>{ const y=y0+i*rh;
+      if(ui.focusOn&&ui.fr-2===i){ rr(x,18,y-2,PW-36,rh-2,10,'#1f3166'); }
+      x.fillStyle='#fff'; x.font='23px system-ui,sans-serif'; x.fillText(clip(t[1],30),28,y+17);
+      x.fillStyle='#7aa2ff'; x.fillText(fmtTune(t,tune[t[0]]),600,y+17);
+      [['t-'+t[0],'−',700],['t+'+t[0],'+',830]].forEach(([id,l,bx])=>{ const o={id,x:bx,y:y,w:110,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover===id?'#3b6cff':'#1a2236'); x.fillStyle='#fff'; x.font='30px system-ui,sans-serif'; x.textAlign='center'; x.fillText(l,o.x+55,o.y+18); x.textAlign='left'; }); });
+    const yb=y0+TUNE.length*rh+6;
+    btn('treset','Réinitialiser',28,yb,260,42,false);
+    btn('tpre',tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',298,yb,698,42,false);
+    x.fillStyle=(nStatus==='ready'&&MODES[store.mode].q===2)?'#7be28f':'#ffb36b'; x.font='20px system-ui,sans-serif'; x.fillText(clip(aiState(),64),28,yb+66);
+    x.fillStyle='#9aa4bd'; x.font='18px system-ui,sans-serif'; x.fillText('Stick gauche ▲▼ : choisir · Gâchette + stick ◀▶ : régler',28,yb+92);
+    ui.nav=[B.map(b=>b[0]),['tune','t2d']].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['treset','tpre']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
     panelTex.needsUpdate=true; return;
   }
   if(MODES[store.mode].q===2){ const o={id:'iadev',x:PW-250,y:PH-62,w:222,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover==='iadev'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText('IA : '+(store.nDev==='cpu'?'processeur':'GPU auto')+' ⇄',o.x+o.w/2,o.y+o.h/2); x.textAlign='left'; }
