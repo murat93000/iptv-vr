@@ -427,7 +427,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.15.1', APP_BUILD='2026-12-11 22:00';
+const APP_VERSION='1.15.2', APP_BUILD='2026-12-11 22:20';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1977,7 +1977,7 @@ function neuralEase(){
   nTex.needsUpdate=true;
 }
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
-const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,'']];
+const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,''],['ipd','Écart stéréo (mm)',40,75,1,63,' mm']];
 const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); }
 let tPre=[]; try{ tPre=JSON.parse(localStorage.getItem('tunePresets')||'[]')||[]; }catch(e){}
 const saveTPre=()=>{ try{ localStorage.setItem('tunePresets',JSON.stringify(tPre)); }catch(e){} };
@@ -1987,17 +1987,17 @@ const saveTune=()=>{ try{ localStorage.setItem('tune',JSON.stringify(tune)); }ca
 /* Confort : le relief est limité en ANGLE (à la distance de l'écran), pas en fraction d'écran.
    Derrière l'écran ≤ 0,55° (toujours moins que l'écartement des yeux), devant ≤ 1°. « doux/moyen/fort » ne font que multiplier ces plafonds. */
 function stereoK(M){
-  const s=M.p/0.02*tune.str, asp=(video.videoWidth||16)/(video.videoHeight||9);
+  const fi=tune.ipd/63, s=M.p/0.02*tune.str*fi, asp=(video.videoWidth||16)/(video.videoHeight||9);
   const W=M.g==='curve'?Math.min(screenH*asp/dist,Math.PI*1.2)*dist:screenH*asp;
   const t=(a,cap)=>Math.tan(Math.min(a*s,cap)*Math.PI/180)*dist/2/W;  // plafonds absolus : au-delà, les yeux ne fusionnent plus (strabisme)
-  const cm=Math.max(1,tune.str/2); // au-delà de 2×, les plafonds de confort montent avec la force
+  const cm=Math.max(1,tune.str/2)*fi; // plafonds de confort : montent avec la force (> 2×) et suivent l'écart stéréo
   return {kf:t(tune.far,0.9*cm),kn:t(tune.near,1.2*cm)};
 }
 /* Relief « tête » : l'écran est déformé en profondeur (le long des rayons issus de ta position de départ). Le décalage entre les yeux ET la parallaxe quand tu bouges la tête sont alors géométriquement corrects.
    Mêmes plafonds de confort que ci-dessus, exprimés en distance : disparité = IPD·z/(D±z). */
 function stereoZ(M){
-  const s=M.p/0.02*tune.str, IPD=0.063, D=dist;
-  const mf=Math.min(Math.tan(Math.min(tune.far*s,0.9*Math.max(1,tune.str/2))*Math.PI/180)*D,IPD*0.8), mn=Math.tan(Math.min(tune.near*s,1.2*Math.max(1,tune.str/2))*Math.PI/180)*D;
+  const fi=tune.ipd/63, s=M.p/0.02*tune.str*fi, IPD=tune.ipd/1000, D=dist;
+  const mf=Math.min(Math.tan(Math.min(tune.far*s,0.9*Math.max(1,tune.str/2)*fi)*Math.PI/180)*D,IPD*0.8), mn=Math.tan(Math.min(tune.near*s,1.2*Math.max(1,tune.str/2)*fi)*Math.PI/180)*D;
   return {zf:Math.min(mf*D/(IPD-mf),3)*tune.mesh, zn:Math.min(mn*D/(IPD+mn),1.5)*tune.mesh};
 }
 function buildScreen(){
@@ -2126,17 +2126,17 @@ function drawPanel(){
     const btn=(id,lbl,bx,by,bw,bh,on)=>{ const o={id,x:bx,y:by,w:bw,h:bh}; if(id) ui.btns.push(o); rr(x,bx,by,bw,bh,12,on?'#2b4fd6':(id&&ui.hover===id?'#3b6cff':'#151b2b')); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(lbl,bx+bw/2,by+bh/2); x.textAlign='left'; };
     // onglets
     btn('tune','◀ Chaînes',28,176,200,52,false); btn('','🎚 3D',236,176,150,52,true); btn('alg',['Méthode A','Méthode B','Méthode C IA','Relief tête IA'][Math.max(0,famOf(store.mode))]+' ⇄',394,176,330,52,false); btn('t2d',famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',732,176,264,52,false);
-    x.textAlign='left'; const y0=246, rh=40;
+    x.textAlign='left'; const y0=246, rh=35;
     TUNE.forEach((t,i)=>{ const y=y0+i*rh;
-      if(ui.focusOn&&ui.fr-2===i){ rr(x,18,y-2,PW-36,rh-2,10,'#1f3166'); }
-      x.fillStyle='#fff'; x.font='23px system-ui,sans-serif'; x.fillText(clip(t[1],30),28,y+17);
-      x.fillStyle='#7aa2ff'; x.fillText(fmtTune(t,tune[t[0]]),600,y+17);
-      [['t-'+t[0],'−',700],['t+'+t[0],'+',830]].forEach(([id,l,bx])=>{ const o={id,x:bx,y:y,w:110,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,12,ui.hover===id?'#3b6cff':'#1a2236'); x.fillStyle='#fff'; x.font='30px system-ui,sans-serif'; x.textAlign='center'; x.fillText(l,o.x+55,o.y+18); x.textAlign='left'; }); });
-    const yb=y0+TUNE.length*rh+6;
-    btn('treset','Réinitialiser',28,yb,260,42,false);
-    btn('tpre',tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',298,yb,698,42,false);
-    x.fillStyle=(nStatus==='ready'&&MODES[store.mode].q===2)?'#7be28f':'#ffb36b'; x.font='20px system-ui,sans-serif'; x.fillText(clip(aiState(),64),28,yb+66);
-    x.fillStyle='#9aa4bd'; x.font='18px system-ui,sans-serif'; x.fillText('Stick gauche ▲▼ : choisir · Gâchette + stick ◀▶ : régler',28,yb+92);
+      if(ui.focusOn&&ui.fr-2===i){ rr(x,18,y-1,PW-36,rh-1,9,'#1f3166'); }
+      x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.fillText(clip(t[1],30),28,y+15);
+      x.fillStyle='#7aa2ff'; x.fillText(fmtTune(t,tune[t[0]]),600,y+15);
+      [['t-'+t[0],'−',700],['t+'+t[0],'+',830]].forEach(([id,l,bx])=>{ const o={id,x:bx,y:y,w:110,h:31}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover===id?'#3b6cff':'#1a2236'); x.fillStyle='#fff'; x.font='28px system-ui,sans-serif'; x.textAlign='center'; x.fillText(l,o.x+55,o.y+15); x.textAlign='left'; }); });
+    const yb=y0+TUNE.length*rh+4;
+    btn('treset','Réinitialiser',28,yb,260,38,false);
+    btn('tpre',tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',298,yb,698,38,false);
+    x.fillStyle=(nStatus==='ready'&&MODES[store.mode].q===2)?'#7be28f':'#ffb36b'; x.font='20px system-ui,sans-serif'; x.fillText(clip(aiState(),64),28,yb+62);
+    x.fillStyle='#9aa4bd'; x.font='18px system-ui,sans-serif'; x.fillText('Stick gauche ▲▼ : choisir · Gâchette + stick ◀▶ : régler',28,yb+86);
     ui.nav=[B.map(b=>b[0]),['tune','alg','t2d']].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['treset','tpre']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
     panelTex.needsUpdate=true; return;
   }
