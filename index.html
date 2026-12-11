@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.16.0', APP_BUILD='2026-12-11 22:45';
+const APP_VERSION='1.16.1', APP_BUILD='2026-12-11 23:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1980,7 +1980,7 @@ function neuralEase(){
 }
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
 const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,''],['conv','Convergence (+ = reculer)',-0.6,0.6,0.05,0,'°']];
-const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); tune.swap=sv.swap?1:0; }
+const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); tune.v=2; tune.swap=sv.v===2?(sv.swap?1:0):0; /* v1.16.1 : le sens des yeux par défaut est corrigé ; l'ancienne case « inversée » (=sens correct) devient le défaut */ }
 let tPre=[]; try{ tPre=JSON.parse(localStorage.getItem('tunePresets')||'[]')||[]; }catch(e){}
 const saveTPre=()=>{ try{ localStorage.setItem('tunePresets',JSON.stringify(tPre)); }catch(e){} };
 const applyPre=i=>{ const q=tPre[i]; if(!q) return; TUNE.forEach(t=>{ const v=+q.v[t[0]]; tune[t[0]]=isFinite(v)?Math.max(t[2],Math.min(t[3],v)):t[5]; }); saveTune(); };
@@ -2413,7 +2413,7 @@ function loop(){
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
       if(u.win) u.win.value=tune.win;
-      if(u.sgn){ if(m.material.userData.s0===undefined) m.material.userData.s0=u.sgn.value; u.sgn.value=m.material.userData.s0*(tune.swap?-1:1); }
+      if(u.sgn){ if(m.material.userData.s0===undefined) m.material.userData.s0=u.sgn.value; u.sgn.value=-m.material.userData.s0*(tune.swap?-1:1); }
       if(u.kf){ u.kf.value=sk.kf; u.kn.value=sk.kn; u.cv.value=sk.cv; u.ts.value.set(1/tex.image.width,1/tex.image.height); }
       if(u.zf){ u.zf.value=sz.zf; u.zn.value=sz.zn; u.zc.value=sz.zc; u.ts.value.set(1/tex.image.width,1/tex.image.height); } } }
   updateLasers();
