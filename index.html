@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.17.3', APP_BUILD='2026-12-12 02:20';
+const APP_VERSION='1.17.4', APP_BUILD='2026-12-12 02:50';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1815,7 +1815,7 @@ function initThree(){
   depthTex.minFilter=depthTex.magFilter=THREE.LinearFilter; depthTex.generateMipmaps=false; depthTex.needsUpdate=true;
   vtex=new THREE.VideoTexture(video);
   vtex.minFilter=THREE.LinearFilter; vtex.magFilter=THREE.LinearFilter;
-  vtex.generateMipmaps=false; vtex.encoding=THREE.sRGBEncoding;
+  vtex.generateMipmaps=false; vtex.encoding=THREE.sRGBEncoding; guideInit();
   /* la texture vidéo n'est renvoyée au GPU que quand le film présente une NOUVELLE image (24-30/s), pas à chaque image VR (72-90/s) : énorme gain en 4K */
   vtex.update=function(){}; let vkLast=0; const vkick=()=>{ vkLast=performance.now(); vtex.needsUpdate=true; try{ video.requestVideoFrameCallback(vkick); }catch(e){} };
   if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(vkick);
@@ -1861,6 +1861,21 @@ function initThree(){
 }
 /* --- méthode « stable » : carte de profondeur basse résolution, lissée dans le temps, centrée --- */
 const DW=64, DH=36, NW=128, NH=72;
+/* Réduction de l'image par le GPU : l'ancien drawImage(vidéo 4K)→canvas CPU recopiait toute l'image 4K à chaque analyse (saccades, images noires).
+   Ici la vidéo est lue UNE fois par un petit passage GPU vers de minuscules cibles ; les shaders de relief lisent aussi cette petite image (au lieu de 11 lectures 4K par pixel). */
+let gRT=null, gScene=null, gCam=null; const gRTs={};
+function guideInit(){
+  const gMat=new THREE.ShaderMaterial({uniforms:{map:{value:vtex}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D map;varying vec2 vUv;void main(){gl_FragColor=vec4(texture2D(map,vUv).rgb,1.);}',depthTest:false,depthWrite:false});
+  gScene=new THREE.Scene(); const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),gMat); q.frustumCulled=false; gScene.add(q); gCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  gRT=new THREE.WebGLRenderTarget(256,144,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+}
+function guideDraw(rt){ const xe=renderer.xr.enabled, cur=renderer.getRenderTarget(); renderer.xr.enabled=false; try{ renderer.setRenderTarget(rt); renderer.render(gScene,gCam); } finally{ renderer.setRenderTarget(cur); renderer.xr.enabled=xe; } }
+function grabRGBA(w,h){ // image vidéo réduite à w×h, lignes de haut en bas, RGBA
+  const k=w+'x'+h; let rt=gRTs[k]; if(!rt) rt=gRTs[k]=new THREE.WebGLRenderTarget(w,h,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+  guideDraw(rt); const raw=new Uint8Array(w*h*4); renderer.readRenderTargetPixels(rt,0,0,w,h,raw);
+  const out=new Uint8Array(w*h*4); for(let y=0;y<h;y++) out.set(raw.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4); return out;
+}
+let dMean=0.5, dBlk=0;
 let depthTex=null, nTex=null;
 const dCan=document.createElement('canvas'); dCan.width=DW; dCan.height=DH;
 const dCtx=dCan.getContext('2d',{willReadFrequently:true});
@@ -1873,9 +1888,9 @@ function blur3(src,dst){
   }
 }
 function updateDepth(now){
-  if(now<dNext||!video.videoWidth) return; dNext=now+90;
-  try{ dCtx.drawImage(video,0,0,DW,DH); }catch(e){ return; }
-  let id; try{ id=dCtx.getImageData(0,0,DW,DH).data; }catch(e){ return; }
+  if(now<dNext||!video.videoWidth) return; dNext=now+(video.videoWidth>1920?140:90);
+  let id; try{ id=grabRGBA(DW,DH); }catch(e){ return; }
+  { let m=0; for(let i=0;i<DW*DH;i++) m+=(id[i*4]+id[i*4+1]+id[i*4+2]); m/=DW*DH*765; if(m<0.02&&dMean>0.1&&dBlk<4){ dBlk++; return; } dBlk=0; dMean=m; } // image noire isolée (décodage en retard) : on l'ignore
   let cut=0;
   for(let i=0;i<DW*DH;i++){ const l=(id[i*4]*0.299+id[i*4+1]*0.587+id[i*4+2]*0.114)/255; dL[i]=l; cut+=Math.abs(l-dPrevL[i]); dPrevL[i]=l; }
   cut/=DW*DH; const fast=!dHave||cut>0.12; dHave=true;
@@ -1954,14 +1969,13 @@ function loadNeural(){
     w.postMessage({t:'init',lib:NEURAL_LIB,model:'onnx-community/depth-anything-v2-small',tries:gpu?[['webgpu','fp16'],['webgpu','fp32'],['wasm','q8']]:[['wasm','q8']]});
   }catch(e){ nStatus='error'; nErr=String(e&&e.message||e); hudShow('IA indisponible',clip(nErr,60),8000); }
 }
-let nTIn=0;
+let nTIn=0, nBlk=0;
 function neuralStep(now){
   if(nStatus!=='ready'||nBusy||now<nNext||!video.videoWidth||video.readyState<2||video.paused) return;
   try{
-    nCtx.drawImage(video,0,0,nCan.width,nCan.height);
-    const id=nCtx.getImageData(0,0,nCan.width,nCan.height);
+    const px=grabRGBA(nCan.width,nCan.height); { let m=0,c=0; for(let i=0;i<px.length;i+=64){ m+=px[i]+px[i+1]+px[i+2]; c+=3; } if(m/c/255<0.02&&dMean>0.1&&nBlk<4){ nBlk++; nNext=performance.now()+150; return; } nBlk=0; }
     nBusy=true; nTIn=performance.now(); nLast=nTIn;
-    nWorker.postMessage({t:'frame',buf:id.data.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[id.data.buffer]);
+    nWorker.postMessage({t:'frame',buf:px.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[id.data.buffer]);
   }catch(e){ nBusy=false; }
 }
 let nBad=0, nAvg=null, nFr=0;
@@ -2073,12 +2087,12 @@ function buildScreen(){
         +'float sc=max(0.3,1.0+zb/L);gl_Position=projectionMatrix*viewMatrix*vec4(P0+r*sc,1.0);}',
       fragmentShader:'uniform sampler2D map;varying vec2 vUv;void main(){gl_FragColor=vec4(texture2D(map,vUv).rgb,1.0);}'
     }):M.p?new THREE.ShaderMaterial({
-      uniforms:{map:{value:vtex},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p},kf:{value:stereoK(M).kf},kn:{value:stereoK(M).kn},cv:{value:stereoK(M).cv},win:{value:tune.win},ts:{value:new THREE.Vector2(1/DW,1/DH)}},
+      uniforms:{map:{value:vtex},gmap:{value:gRT.texture},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p},kf:{value:stereoK(M).kf},kn:{value:stereoK(M).kn},cv:{value:stereoK(M).cv},win:{value:tune.win},ts:{value:new THREE.Vector2(1/DW,1/DH)}},
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       // profondeur estimée : bas de l'image = proche, zones claires/détaillées floutées = plus proches ; décalage horizontal opposé par œil
-      fragmentShader:M.q?('uniform sampler2D map;uniform sampler2D dmap;uniform float sgn;uniform float kf;uniform float kn;uniform float cv;uniform float win;uniform vec2 ts;varying vec2 vUv;'
+      fragmentShader:M.q?('uniform sampler2D map;uniform sampler2D gmap;uniform sampler2D dmap;uniform float sgn;uniform float kf;uniform float kn;uniform float cv;uniform float win;uniform vec2 ts;varying vec2 vUv;'
         // profondeur ré-échantillonnée en suivant les contours de l'image (bords nets), puis décalage corrigé par 2 itérations (moins de doublons aux bords)
-        +'float Lm(vec2 p){return dot(texture2D(map,p).rgb,vec3(.299,.587,.114));}'
+        +'float Lm(vec2 p){return dot(texture2D(gmap,p).rgb,vec3(.299,.587,.114));}'
         +'float Dp(vec2 p){float l0=Lm(p);float t=texture2D(dmap,p).r;float w=1.0;'
         +'vec2 o[4];o[0]=vec2(ts.x,0.);o[1]=vec2(-ts.x,0.);o[2]=vec2(0.,ts.y);o[3]=vec2(0.,-ts.y);'
         +'for(int i=0;i<4;i++){vec2 q=p+o[i];float dl=Lm(q)-l0;float wq=exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
@@ -2634,7 +2648,7 @@ function pollInput(){
 function loop(){
   pollInput(); grabMove();
   const Mq=MODES[store.mode].q;
-  if(Mq&&!lob.visible){ const now=performance.now(); updateDepth(now);
+  if(Mq&&!lob.visible){ const now=performance.now(); if(Mq&&MODES[store.mode].p&&MODES[store.mode].q){ try{ guideDraw(gRT); }catch(e){} } updateDepth(now);
     let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ if((nFr=(nFr+1)&1)===0) neuralEase(); tex=nTex; } else nW=0; } }
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
