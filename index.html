@@ -1863,16 +1863,19 @@ function initThree(){
 const DW=64, DH=36, NW=128, NH=72;
 /* Réduction de l'image par le GPU : l'ancien drawImage(vidéo 4K)→canvas CPU recopiait toute l'image 4K à chaque analyse (saccades, images noires).
    Ici la vidéo est lue UNE fois par un petit passage GPU vers de minuscules cibles ; les shaders de relief lisent aussi cette petite image (au lieu de 11 lectures 4K par pixel). */
-let gRT=null, gScene=null, gCam=null; const gRTs={};
+let gRT=null, gScene=null, gScene2=null, gCam=null, gU1=null, gU2=null; const gRTs={};
+/* réduction « boîte » : k×k lectures bilinéaires réparties sur toute la zone source de chaque pixel cible (pas de repliement/bruit, contrairement à une seule lecture bilinéaire sur 4K) */
+const GFS='uniform sampler2D map;uniform vec2 stp;uniform float k;varying vec2 vUv;void main(){vec3 c=vec3(0.);for(int j=0;j<8;j++){if(float(j)>=k)break;for(int i=0;i<8;i++){if(float(i)>=k)break;vec2 o=((vec2(float(i),float(j))+0.5)/k-0.5)*stp;c+=texture2D(map,vUv+o).rgb;}}gl_FragColor=vec4(c/(k*k),1.);}';
 function guideInit(){
-  const gMat=new THREE.ShaderMaterial({uniforms:{map:{value:vtex}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D map;varying vec2 vUv;void main(){gl_FragColor=vec4(texture2D(map,vUv).rgb,1.);}',depthTest:false,depthWrite:false});
-  gScene=new THREE.Scene(); const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),gMat); q.frustumCulled=false; gScene.add(q); gCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const mk=(src,tw,th,k)=>{ const u={map:{value:src},stp:{value:new THREE.Vector2(1/tw,1/th)},k:{value:k}}; const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:GFS,depthTest:false,depthWrite:false}); const sc=new THREE.Scene(), q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),m); q.frustumCulled=false; sc.add(q); return {sc,u}; };
   gRT=new THREE.WebGLRenderTarget(256,144,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+  const A=mk(vtex,256,144,8), B=mk(gRT.texture,64,36,4); gScene=A.sc; gScene2=B.sc; gU2=B.u; gCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 }
-function guideDraw(rt){ const xe=renderer.xr.enabled, cur=renderer.getRenderTarget(); renderer.xr.enabled=false; try{ renderer.setRenderTarget(rt); renderer.render(gScene,gCam); } finally{ renderer.setRenderTarget(cur); renderer.xr.enabled=xe; } }
-function grabRGBA(w,h){ // image vidéo réduite à w×h, lignes de haut en bas, RGBA
+function guideDraw(rt,sc){ const xe=renderer.xr.enabled, cur=renderer.getRenderTarget(); renderer.xr.enabled=false; try{ renderer.setRenderTarget(rt); renderer.render(sc||gScene,gCam); } finally{ renderer.setRenderTarget(cur); renderer.xr.enabled=xe; } }
+function grabRGBA(w,h){ // image vidéo réduite à w×h (depuis la miniature 256×144), lignes de haut en bas, RGBA
   const k=w+'x'+h; let rt=gRTs[k]; if(!rt) rt=gRTs[k]=new THREE.WebGLRenderTarget(w,h,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
-  guideDraw(rt); const raw=new Uint8Array(w*h*4); renderer.readRenderTargetPixels(rt,0,0,w,h,raw);
+  gU2.stp.value.set(1/w,1/h); gU2.k.value=Math.max(1,Math.min(8,Math.ceil(256/w/2)));
+  guideDraw(rt,gScene2); const raw=new Uint8Array(w*h*4); renderer.readRenderTargetPixels(rt,0,0,w,h,raw);
   const out=new Uint8Array(w*h*4); for(let y=0;y<h;y++) out.set(raw.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4); return out;
 }
 let dMean=0.5, dBlk=0;
