@@ -192,7 +192,7 @@ button.lnk{background:none;border:0;color:#7aa2ff;padding:4px 8px}
 .tile small{color:#b9c3dd}
 .t-live{background:linear-gradient(135deg,#1f3f96,#0e1838)}
 .t-own{background:linear-gradient(135deg,#1f7a52,#0c3a28)}
-.tiles.own{grid-template-columns:1fr;padding-top:0}
+.tiles.own{grid-template-columns:1fr 1fr;padding-top:0}
 .t-mov{background:linear-gradient(135deg,#7d1d4d,#2a0f20)}
 .t-ser{background:linear-gradient(135deg,#0f6b5b,#0a2128)}
 .rw{padding:6px 0 0}
@@ -391,7 +391,8 @@ html.tv .cat{font-size:20px;min-height:64px}
   <div id="pdMsg"></div>
   <div class="row2"><button id="pdDel" class="danger">Supprimer</button><button id="pdNoPin">Retirer le PIN</button><span class="sp"></span><button id="pdCancel">Annuler</button><button id="pdSave" class="primary">Enregistrer</button></div>
 </dialog>
-<input id="ownFile" type="file" accept="image/*,video/*" multiple hidden>
+<input id="ownVid" type="file" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv,.ts,.avi" multiple hidden>
+<input id="ownImg" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.avif" multiple hidden>
 <dialog id="tdlg">
   <h2>Réglages 3D</h2><div style="color:#8a93ab;margin-bottom:8px">Appliqués en direct, enregistrés sur cet appareil. Si ça fatigue : baisse « Force » ou les plafonds.</div>
   <div id="tAI" style="margin:6px 0;font-weight:600"></div>
@@ -426,7 +427,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.15.0', APP_BUILD='2026-12-11 21:30';
+const APP_VERSION='1.15.1', APP_BUILD='2026-12-11 22:00';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -671,7 +672,7 @@ $('#fdAdd').onclick=()=>{
   folders.push(fdCh.kind==='cat'?{id:newId(),name:n,cats:[fdCh.key],urls:[]}:{id:newId(),name:n,cats:[],urls:[fdCh.key]}); saveFolders(); $('#fdNew').value=''; drawFdList();
 };
 $('#fdNew').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#fdAdd').click(); } });
-const aiState=()=>MODES[store.mode].q!==2?'IA : mode non-IA (méthode A/B)':nStatus==='ready'?('IA : active'+(nDev?' ('+nDev+')':'')+' · '+nHz.toFixed(1)+' analyses/s · part '+Math.round(nW*100)+' %'):nStatus==='error'?('IA : ERREUR '+(nErr||'')):'IA : chargement du modèle…';
+const aiState=()=>MODES[store.mode].q!==2?'IA : mode non-IA (méthode A/B)':nStatus==='ready'?('IA : active'+(nDev?' ('+nDev+')':'')+' · '+nHz.toFixed(1)+' analyses/s · part '+Math.round(nW*100)+' %'+(nBad?' · rejetées '+nBad:'')):nStatus==='error'?('IA : ERREUR '+(nErr||'')):'IA : chargement du modèle…';
 const fmtTune=(t,v)=>(t[4]<0.1?v.toFixed(2):v.toFixed(1))+(t[6]||'');
 function drawPre(){ $('#tPre').innerHTML=tPre.length?tPre.map((q,i)=>`<div class="row2" style="margin:4px 0"><span style="flex:1">${esc(q.n)}</span><button data-l="${i}">Charger</button><button data-d="${i}">✕</button></div>`).join(''):'<div style="color:#8a93ab">Aucun profil enregistré.</div>'; }
 $('#tPre').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.l!=null){ applyPre(+b.dataset.l); drawTList(); } else if(b.dataset.d!=null){ tPre.splice(+b.dataset.d,1); saveTPre(); drawPre(); } });
@@ -1428,7 +1429,7 @@ function homeData(){
   return hc={rm:sortedOf('movies','recent').slice(0,24),rs:sortedOf('series','recent').slice(0,24),mc:by(sortedOf('movies','recent')),sc:by(sortedOf('series','recent'))};
 }
 let heroKey='';
-const ownTile='<div class="tiles own"><button class="tile t-own" data-own="1"><span class="ic">📁</span><b>Mes fichiers</b><small>Lire mes photos et mes vidéos (en 2D ou en relief)</small></button></div>';
+const ownTile='<div class="tiles own"><button class="tile t-own" data-own="vid"><span class="ic">🎬</span><b>Mes vidéos</b><small>Lire un fichier vidéo (2D ou relief)</small></button><button class="tile t-own" data-own="img"><span class="ic">🖼️</span><b>Mes photos</b><small>Voir mes images (2D ou relief)</small></button></div>';
 function homeHtml(){
   if(!channels.length&&!mv.length&&!sv.length){
     return ownTile+`<div class="hero empty"><div class="bg"></div><div class="txt"><h2>Bienvenue ${esc(profile.name)}</h2><p>Ajoute ta playlist M3U ou ton compte Xtream pour retrouver la télé en direct, les films et les séries.</p><div class="btns">${profile.kid?'':'<button class="primary" id="heroAdd" data-open="cfg">+ Ajouter ma playlist</button>'}</div></div></div>`;
@@ -1452,16 +1453,17 @@ function homeHtml(){
   for(const [c,a] of H.sc) h+=rowH('Séries · '+esc(c),a.map(i=>cardM(i,'s')).join(''),['series',c]);
   return h;
 }
-document.addEventListener('click',e=>{ if(e.target.closest('[data-open="cfg"]')) $('#btnCfg').click(); if(e.target.closest('[data-own]')) $('#ownFile').click(); });
+document.addEventListener('click',e=>{ if(e.target.closest('[data-open="cfg"]')) $('#btnCfg').click(); { const o=e.target.closest('[data-own]'); if(o) $(o.dataset.own==='img'?'#ownImg':'#ownVid').click(); } });
 /* --- mes fichiers : photos et vidéos de l'appareil, lues dans le même lecteur (donc en relief aussi) --- */
 let ownList=[];
 function playOwn(i){ const f=ownList[i]; if(!f) return; playVod({kind:'own',own:true,img:f.img,key:f.key,name:f.sub,sub:(i+1)+' / '+ownList.length,icon:'',url:f.url,sid:'',favKey:f.key,list:ownList,idx:i},0); }
-$('#ownFile').addEventListener('change',e=>{
+const ownPick=e=>{
   const fs=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})); e.target.value=''; if(!fs.length) return;
   ownList.forEach(f=>{ try{ URL.revokeObjectURL(f.url); }catch(_){} });
-  ownList=fs.map((f,i)=>({key:'own:'+i+':'+f.name,sub:f.name,url:URL.createObjectURL(f),img:/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(f.name)}));
+  ownList=fs.map((f,i)=>({key:'own:'+i+':'+f.name,sub:f.name,url:URL.createObjectURL(f),img:/^image\//.test(f.type)||(!/^video\//.test(f.type)&&/\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(f.name))}));
   playOwn(0);
-});
+};
+$('#ownVid').addEventListener('change',ownPick); $('#ownImg').addEventListener('change',ownPick);
 async function fillHeroPlot(){
   if(!heroKey) return; const k=heroKey, el=$('#heroPlot'); if(!el||el.textContent) return;
   const it=(k[0]==='m'?movById:serById).get(k.slice(2)); if(!it) return;
@@ -1930,7 +1932,10 @@ function neuralStep(now){
     nWorker.postMessage({t:'frame',buf:id.data.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[id.data.buffer]);
   }catch(e){ nBusy=false; }
 }
+let nBad=0;
 function neuralDone(f){
+  { let ok=true, mn=Infinity, mx=-Infinity; for(let i=0;i<f.length;i++){ const v=f[i]; if(!(v===v)||v===Infinity||v===-Infinity){ ok=false; break; } if(v<mn) mn=v; if(v>mx) mx=v; }
+    if(!ok||mx-mn<1e-6){ nBad++; nBusy=false; nNext=performance.now()+NEURAL_GAP; return; } } // analyse vide ou corrompue (NaN) : on garde la dernière bonne profondeur
   /* f = profondeur relative brute (grand = proche). Normalisation LISSÉE dans le temps (percentiles 3 %/97 %) : plus de « pompage » du relief d'une image à l'autre */
   const n=f.length, srt=Float32Array.from(f).sort();
   const lo=srt[Math.floor(n*0.03)], hi=srt[Math.floor(n*0.97)], mid=srt[Math.floor(n*0.70)], r=Math.max(1e-6,hi-lo);
@@ -1972,7 +1977,7 @@ function neuralEase(){
   nTex.needsUpdate=true;
 }
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
-const TUNE=[['str','Force du relief',0.2,2,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,'']];
+const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,'']];
 const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); }
 let tPre=[]; try{ tPre=JSON.parse(localStorage.getItem('tunePresets')||'[]')||[]; }catch(e){}
 const saveTPre=()=>{ try{ localStorage.setItem('tunePresets',JSON.stringify(tPre)); }catch(e){} };
@@ -1985,13 +1990,14 @@ function stereoK(M){
   const s=M.p/0.02*tune.str, asp=(video.videoWidth||16)/(video.videoHeight||9);
   const W=M.g==='curve'?Math.min(screenH*asp/dist,Math.PI*1.2)*dist:screenH*asp;
   const t=(a,cap)=>Math.tan(Math.min(a*s,cap)*Math.PI/180)*dist/2/W;  // plafonds absolus : au-delà, les yeux ne fusionnent plus (strabisme)
-  return {kf:t(tune.far,0.9),kn:t(tune.near,1.2)};
+  const cm=Math.max(1,tune.str/2); // au-delà de 2×, les plafonds de confort montent avec la force
+  return {kf:t(tune.far,0.9*cm),kn:t(tune.near,1.2*cm)};
 }
 /* Relief « tête » : l'écran est déformé en profondeur (le long des rayons issus de ta position de départ). Le décalage entre les yeux ET la parallaxe quand tu bouges la tête sont alors géométriquement corrects.
    Mêmes plafonds de confort que ci-dessus, exprimés en distance : disparité = IPD·z/(D±z). */
 function stereoZ(M){
   const s=M.p/0.02*tune.str, IPD=0.063, D=dist;
-  const mf=Math.min(Math.tan(Math.min(tune.far*s,0.9)*Math.PI/180)*D,IPD*0.8), mn=Math.tan(Math.min(tune.near*s,1.2)*Math.PI/180)*D;
+  const mf=Math.min(Math.tan(Math.min(tune.far*s,0.9*Math.max(1,tune.str/2))*Math.PI/180)*D,IPD*0.8), mn=Math.tan(Math.min(tune.near*s,1.2*Math.max(1,tune.str/2))*Math.PI/180)*D;
   return {zf:Math.min(mf*D/(IPD-mf),3)*tune.mesh, zn:Math.min(mn*D/(IPD+mn),1.5)*tune.mesh};
 }
 function buildScreen(){
@@ -2399,7 +2405,7 @@ function loop(){
   pollInput(); grabMove();
   const Mq=MODES[store.mode].q;
   if(Mq){ const now=performance.now(); updateDepth(now);
-    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); tex=nTex; } } }
+    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); tex=nTex; } else nW=0; } }
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
       if(u.win) u.win.value=tune.win;

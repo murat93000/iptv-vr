@@ -83,8 +83,11 @@ public class MainActivity extends Activity {
                 fileCb = cb;
                 android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
                 i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                i.putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+                java.util.ArrayList<String> types = new java.util.ArrayList<>();
+                for (String ty : p.getAcceptTypes()) { if (ty != null && ty.contains("/")) types.add(ty); }
+                if (types.isEmpty()) { types.add("image/*"); types.add("video/*"); }
+                i.setType(types.size() == 1 ? types.get(0) : "*/*");
+                if (types.size() > 1) i.putExtra(android.content.Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
                 i.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try { startActivityForResult(i, 77); } catch (Exception e) { fileCb = null; return false; }
                 return true;
