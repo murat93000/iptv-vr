@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.17.1', APP_BUILD='2026-12-12 01:10';
+const APP_VERSION='1.17.2', APP_BUILD='2026-12-12 01:50';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1558,7 +1558,7 @@ async function getInfo(it){
       const d=await apiGet('get_vod_info','&vod_id='+it.id), i=d.info||{};
       o.plot=i.plot||i.description||o.plot; o.genre=i.genre||''; o.year=String(i.releasedate||i.releaseDate||'').slice(0,4)||o.year;
       o.duration=i.duration||''; o.cast=i.cast||i.actors||''; o.rating=parseFloat(i.rating)||o.rating;
-      o.bg=(Array.isArray(i.backdrop_path)?i.backdrop_path[0]:i.backdrop_path)||'';
+      o.bg=(Array.isArray(i.backdrop_path)?i.backdrop_path[0]:i.backdrop_path)||''; o.poster=i.movie_image||i.cover_big||'';
     }catch(e){}
   }
   infoCache.set(k,o); return o;
@@ -1570,7 +1570,7 @@ async function loadSeries(it){
     eps=it.eps.map(([s,n,url,title],i)=>({key:'e:'+it.id+'.'+i,url,s,n,title,dur:'',plot:'',img:''}));
   }else{
     const d=await apiGet('get_series_info','&series_id='+it.id), i=d.info||{};
-    info={plot:i.plot||it.plot||'',genre:i.genre||'',cast:i.cast||'',bg:(Array.isArray(i.backdrop_path)?i.backdrop_path[0]:i.backdrop_path)||''};
+    info={poster:i.cover||'',plot:i.plot||it.plot||'',genre:i.genre||'',cast:i.cast||'',bg:(Array.isArray(i.backdrop_path)?i.backdrop_path[0]:i.backdrop_path)||''};
     const E=d.episodes||{};
     for(const sk of Object.keys(E)){
       const arr=Array.isArray(E[sk])?E[sk]:Object.values(E[sk]||{});
@@ -1800,11 +1800,11 @@ function rr(x,px,py,w,h,r,fill){
 }
 function initThree(){
   if(renderer) return;
-  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   renderer.outputEncoding=THREE.sRGBEncoding;
   renderer.xr.enabled=true;
-  renderer.xr.setReferenceSpaceType('local-floor');
+  renderer.xr.setReferenceSpaceType('local-floor'); try{ renderer.xr.setFoveation(1); }catch(e){}
   renderer.domElement.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px';
   document.body.appendChild(renderer.domElement);
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x05060a);
@@ -1890,7 +1890,7 @@ function updateDepth(now){
 /* --- méthode C (IA, expérimentale) : réseau de neurones de profondeur (Depth Anything V2 small via transformers.js) --- */
 const NEURAL_LIB='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm';
 let nLast=0, nStatus='off', nPipe=null, nRaw=null, nDev='', nErr='', nBusy=false, nNext=0, nHave=false, nCnt=0, nT0=0, nHz=0, nMs=0;
-const NEURAL_GAP=350; // pause mini entre deux analyses ; elle grandit si le casque peine (≤ 25 % de charge)
+const NEURAL_GAP=600; // pause mini entre deux analyses ; elle grandit si le casque peine (≤ 25 % de charge)
 const NSIZES=[[252,140],[196,112],[154,84]]; let nSz=0, nSlow=0, nCutWait=true; // nCutWait : changement de plan détecté, on garde la méthode B jusqu'à la prochaine analyse IA
 const nDisp=new Float32Array(NW*NH), nShape=new Float32Array(NW*NH);
 let nLo=0, nHi=1, nConv=0.5;
@@ -1959,7 +1959,7 @@ function neuralStep(now){
     nWorker.postMessage({t:'frame',buf:id.data.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[id.data.buffer]);
   }catch(e){ nBusy=false; }
 }
-let nBad=0, nAvg=null;
+let nBad=0, nAvg=null, nFr=0;
 function neuralDone(f){
   { let ok=true, mn=Infinity, mx=-Infinity; for(let i=0;i<f.length;i++){ const v=f[i]; if(!(v===v)||v===Infinity||v===-Infinity){ ok=false; break; } if(v<mn) mn=v; if(v>mx) mx=v; }
     if(!ok||mx-mn<1e-6){ nBad++; nBusy=false; nNext=performance.now()+NEURAL_GAP; return; } } // analyse vide ou corrompue (NaN) : on garde la dernière bonne profondeur
@@ -2253,13 +2253,16 @@ let vside=null, sideCtx=null, sideTex=null;
 const sUi={mode:'cats',label:'',list:[],scroll:0,btns:[],hover:null};
 const logoC=new Map();
 let redrawQ=0; const redrawSoon=()=>{ if(redrawQ) return; redrawQ=setTimeout(()=>{ redrawQ=0; if(vside&&vside.visible) sideDraw(); if(lob&&lob.visible) lobDraw(); },150); };
-function imgOf(u){
+const altQ=[]; let altRun=0;
+function altPump(){ while(altRun<3&&altQ.length){ const f=altQ.shift(); altRun++; f().finally(()=>{ altRun--; altPump(); }); } }
+function imgOf(u,it,kind){
   if(!u) return null; let e=logoC.get(u); if(e) return e.ok?e.img:null;
-  e={ok:false,img:new Image(),n:0}; logoC.set(u,e); if(logoC.size>700) logoC.delete(logoC.keys().next().value);
-  /* sur le canvas VR, l'image doit autoriser CORS : 1) direct 2) ton proxy 3) service d'images public (ajoute CORS, redimensionne) */
+  e={ok:false,img:new Image(),n:0,alt:false}; logoC.set(u,e); if(logoC.size>700) logoC.delete(logoC.keys().next().value);
+  /* sur le canvas VR l'image doit autoriser CORS : 1) direct 2) ton proxy 3) service d'images public 4) affiche fournie par l'API (TMDB…) */
   const tries=[imgSrc(u)]; if(store.proxy&&/^https?:/i.test(u)) tries.push(proxify(u)); if(/^https?:/i.test(u)) tries.push('https://wsrv.nl/?w=360&output=jpg&url='+encodeURIComponent(u));
   e.img.crossOrigin='anonymous'; e.img.onload=()=>{ e.ok=true; redrawSoon(); };
-  e.img.onerror=()=>{ if(++e.n<tries.length) e.img.src=tries[e.n]; };
+  e.img.onerror=()=>{ if(++e.n<tries.length){ e.img.src=tries[e.n]; return; }
+    if(it&&!e.alt){ e.alt=true; altQ.push(async()=>{ try{ const pu=kind==='s'?((await loadSeries(it)).info.poster):((await getInfo(it)).poster); if(pu&&pu!==u){ tries.push(pu,'https://wsrv.nl/?w=360&output=jpg&url='+encodeURIComponent(pu)); e.img.src=pu; } }catch(x){} }); altPump(); } };
   e.img.src=tries[0]; return null;
 }
 const logoOf=c=>c?imgOf(c.logo):null;
@@ -2339,20 +2342,23 @@ const sideBtnAt=h=>{ const x=h.uv.x*SW, y=(1-h.uv.y)*SH; return sUi.btns.find(b=
    ===================================================== */
 const ENVS=[['cinema','🎬','Salle de cinéma'],['salon','🛋️','Salon cosy'],['space','🌌','Espace'],['void','⚫','Noir total']];
 let envGroup=null, envKey='';
-const boxGeo=()=>boxGeo.g||(boxGeo.g=new THREE.BoxGeometry(1,1,1));
-function envBox(g,w,h,d,col,x,y,z){ const m=new THREE.Mesh(boxGeo(),new THREE.MeshBasicMaterial({color:col})); m.scale.set(w,h,d); m.position.set(x,y,z); g.add(m); return m; }
-function envPlane(g,w,h,col,x,y,z,rx,ry){ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide})); m.position.set(x,y,z); m.rotation.set(rx||0,ry||0,0); g.add(m); return m; }
+let envAcc=null;
+function envAdd(pts,col,idx){ const A=envAcc, o=A.p.length/3, c=new THREE.Color(col); for(const v of pts){ A.p.push(v.x,v.y,v.z); A.c.push(c.r,c.g,c.b); } for(const i of idx) A.i.push(o+i); }
+const BOXI=[0,1,2,2,1,3,4,6,5,5,6,7,0,2,4,4,2,6,1,5,3,3,5,7,0,4,1,1,4,5,2,3,6,6,3,7];
+function envBox(g,w,h,d,col,x,y,z){ const pts=[]; for(let i=0;i<8;i++) pts.push(new THREE.Vector3(x+((i&1)?.5:-.5)*w,y+((i&2)?.5:-.5)*h,z+((i&4)?.5:-.5)*d)); envAdd(pts,col,BOXI); }
+function envPlane(g,w,h,col,x,y,z,rx,ry){ const e=new THREE.Euler(rx||0,ry||0,0), pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(q=>new THREE.Vector3(q[0]*w/2,q[1]*h/2,0).applyEuler(e).add(new THREE.Vector3(x,y,z))); envAdd(pts,col,[0,1,2,0,2,3]); }
+function envFlush(g){ const A=envAcc; envAcc=null; if(!A.i.length) return; const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(A.p,3)); geo.setAttribute('color',new THREE.Float32BufferAttribute(A.c,3)); geo.setIndex(A.i); g.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}))); }
 function buildEnv(force){
   if(!scene) return;
   const M=MODES[store.mode], flat=M.g==='plane'||M.g==='curve', asp=(video.videoWidth||16)/(video.videoHeight||9), sw=screenH*asp;
   const key=[store.env,flat,Math.round(dist*5),Math.round(screenH*5),Math.round(asp*20),Math.round(screenX*5),Math.round(screenY*5)].join('|');
   if(!force&&envGroup&&key===envKey) return; envKey=key;
-  if(envGroup){ scene.remove(envGroup); envGroup.traverse(o=>{ if(o.material) o.material.dispose(); if(o.geometry&&o.geometry!==boxGeo.g) o.geometry.dispose(); }); envGroup=null; }
+  if(envGroup){ scene.remove(envGroup); envGroup.traverse(o=>{ if(o.material) o.material.dispose(); if(o.geometry) o.geometry.dispose(); }); envGroup=null; }
   const g=new THREE.Group(); envGroup=g; g.visible=!xrAR; scene.add(g);
   if(gridObj) gridObj.visible=!xrAR&&(!flat||store.env==='void');
   if(!flat||store.env==='void') return;
   const zs=-dist, cy=1.6+screenY, top=cy+screenH/2, bot=cy-screenH/2, W=Math.max(14,sw+8), D=dist+9, ceil=Math.max(6,top+1.4);
-  const theme=store.env;
+  const theme=store.env; envAcc={p:[],c:[],i:[]};
   if(theme==='cinema'){
     envPlane(g,W,D,0x150a0c,0,0,zs+D/2-1.5,-Math.PI/2,0);                      // sol (moquette)
     envPlane(g,W,ceil,0x1a0d10,0,ceil/2,zs-1.5,0,0);                           // mur du fond
@@ -2390,6 +2396,7 @@ function buildEnv(force){
     const disc=new THREE.Mesh(new THREE.CircleGeometry(3.2,48),new THREE.MeshBasicMaterial({color:0x0a1020})); disc.rotation.x=-Math.PI/2; disc.position.y=0.005; g.add(disc);
     const ring=new THREE.Mesh(new THREE.TorusGeometry(3.2,0.03,6,64),new THREE.MeshBasicMaterial({color:0x3b6cff})); ring.rotation.x=Math.PI/2; ring.position.y=0.03; g.add(ring);
   }
+  envFlush(g);
 }
 function setEnv(k){ store.env=k; localStorage.setItem('env',k); buildEnv(true); }
 
@@ -2401,19 +2408,19 @@ const liveCats=()=>{ const m=sUi.mode,l=sUi.list; sUi.mode='cats'; const r=sideI
 const catsCount=arr=>{ const m=new Map(); for(const i of arr) m.set(i.cat,(m.get(i.cat)||0)+1); return [...m.entries()].sort((a,b)=>a[0].localeCompare(b[0])); };
 function lobPer(){ return L.tab==='live'?(L.view==='cats'?18:15):(L.tab==='movies'||L.tab==='series')?(L.view==='cats'?18:(L.view==='eps'?14:12)):(L.tab==='own'?8:0); }
 function lobCount(){ return L.tab==='live'?(L.view==='cats'?liveCats().length:L.items.length):(L.tab==='movies'||L.tab==='series')?(L.view==='cats'?L.catList().length:(L.view==='eps'?((L.eps||[]).filter(e=>e.s===L.season).length):L.items.length)):(L.tab==='own'?ownList.length:0); }
-L.catList=()=>{ const arr=L.tab==='movies'?mv:sv; const c=catsCount(arr); return [['★ Récents',Math.min(120,arr.length)],['Ma liste',[...mylist].filter(k=>k[0]===(L.tab==='movies'?'m':'s')).length],...c]; };
+L.catList=()=>{ const arr=(L.tab==='movies'?mv:sv).filter(i=>ctryOk(i.cat)); const c=catsCount(arr); return [['★ Récents',Math.min(120,arr.length)],['Ma liste',[...mylist].filter(k=>k[0]===(L.tab==='movies'?'m':'s')).length],...c]; };
 function lobDraw(){
   if(!lobCtx) return; const x=lobCtx; x.clearRect(0,0,LW,LH); rr(x,0,0,LW,LH,56,'rgba(10,12,20,.97)');
   L.btns=[]; x.textBaseline='middle'; x.textAlign='left';
   const bt=(id,lbl,bx,by,bw,bh,o={})=>{ const b={id,x:bx,y:by,w:bw,h:bh}; L.btns.push(b); rr(x,bx,by,bw,bh,o.r||16,o.on?'#2b4fd6':(L.hover===id?'#3b6cff':(o.bg||'#161c2c'))); x.fillStyle=o.col||'#fff'; x.font=(o.fs||30)+'px system-ui,sans-serif'; x.textAlign=o.left?'left':'center'; x.fillText(lbl,o.left?bx+24:bx+bw/2,by+bh/2); x.textAlign='left'; };
   // rail gauche
   rr(x,0,0,LRAIL,LH,56,'#0b0f19'); x.fillStyle='#fff'; x.font='800 40px system-ui,sans-serif'; x.fillText('IPTV VR',32,62);
-  [['home','🏠','Accueil'],['live','📺','Direct'],['movies','🎬','Films'],['series','📚','Séries'],['own','📁','Mes fichiers'],['env','🎨','Ambiance']].forEach((t,i)=>bt('tab:'+t[0],t[1]+'  '+t[2],20,112+i*102,LRAIL-40,86,{on:L.tab===t[0],left:true,fs:27}));
+  [['home','🏠','Accueil'],['live','📺','Direct'],['movies','🎬','Films'],['series','📚','Séries'],['own','📁','Mes fichiers'],['ctry','🌍','Pays'],['env','🎨','Ambiance']].forEach((t,i)=>bt('tab:'+t[0],t[1]+'  '+t[2],20,108+i*92,LRAIL-40,80,{on:L.tab===t[0],left:true,fs:27}));
   bt('lclose','✕  Fermer',20,LH-112,LRAIL-40,80,{bg:'#3a1a20',left:true,fs:28});
   const cx=LRAIL+34, cw=LW-LRAIL-68;
   const head=(t,sub)=>{ x.fillStyle='#fff'; x.font='700 46px system-ui,sans-serif'; x.fillText(clip(t,40),cx,66); if(sub){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText(clip(sub,70),cx,112); } };
   const pager=()=>{ const per=lobPer(), n=lobCount(), pages=Math.max(1,Math.ceil(n/per)); L.page=clamp(L.page,0,pages-1); if(pages>1){ bt('pg-','◀',LW-420,LH-98,110,70,{fs:34}); bt('pg+','▶',LW-176,LH-98,110,70,{fs:34}); x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.textAlign='center'; x.fillText((L.page+1)+' / '+pages,LW-262,LH-63); x.textAlign='left'; } };
-  const poster=(u,name,bx,by,bw,bh,id,prog)=>{ const b={id,x:bx,y:by,w:bw,h:bh+54}; L.btns.push(b); rr(x,bx,by,bw,bh,14,L.hover===id?'#3b6cff':'#1a2236'); const im=imgOf(u);
+  const poster=(u,name,bx,by,bw,bh,id,prog,it,kd)=>{ const b={id,x:bx,y:by,w:bw,h:bh+54}; L.btns.push(b); rr(x,bx,by,bw,bh,14,L.hover===id?'#3b6cff':'#1a2236'); const im=imgOf(u,it,kd);
     if(im&&im.naturalWidth){ try{ x.save(); x.beginPath(); x.rect(bx+3,by+3,bw-6,bh-6); x.clip(); const k=Math.max((bw-6)/im.naturalWidth,(bh-6)/im.naturalHeight), w=im.naturalWidth*k, h=im.naturalHeight*k; x.drawImage(im,bx+3+((bw-6)-w)/2,by+3+((bh-6)-h)/2,w,h); x.restore(); }catch(e){ x.restore(); } }
     else{ x.fillStyle='#9aa4bd'; x.font='600 34px system-ui,sans-serif'; x.textAlign='center'; x.fillText((name||'?').replace(/[^\p{L}\p{N}]/gu,'').slice(0,2).toUpperCase(),bx+bw/2,by+bh/2); x.textAlign='left'; }
     if(prog>0){ rr(x,bx+10,by+bh-20,bw-20,8,4,'rgba(0,0,0,.6)'); rr(x,bx+10,by+bh-20,Math.max(8,(bw-20)*prog),8,4,'#3b6cff'); }
@@ -2439,7 +2446,7 @@ function lobDraw(){
     if(L.view==='cats'){ head(isM?'Films':'Séries','Choisis une catégorie'); const cl=L.catList(), per=lobPer(), cwid=(cw-2*20)/3;
       for(let r=0;r<per;r++){ const e=cl[L.page*per+r]; if(!e) break; const bx=cx+(r%3)*(cwid+20), by=140+Math.floor(r/3)*100; bt('mc:'+(L.page*per+r),'',bx,by,cwid,88,{}); x.fillStyle='#fff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(e[0],24),bx+22,by+34); x.fillStyle='#9aa4bd'; x.font='20px system-ui,sans-serif'; x.fillText(e[1]+' titre'+(e[1]>1?'s':''),bx+22,by+64); }
     }else if(L.view==='list'){ head(L.title,L.items.length+' titres'); bt('lback','← Catégories',LW-360,36,290,60,{fs:26}); const per=lobPer(), pw=(cw-5*20)/6;
-      for(let r=0;r<per;r++){ const it=L.items[L.page*per+r]; if(!it) break; poster(it.icon,it.name,cx+(r%6)*(pw+20),138+Math.floor(r/6)*(pw*1.5+66),pw,pw*1.5,(isM?'mv:':'sr:')+(L.page*per+r),0); }
+      for(let r=0;r<per;r++){ const it=L.items[L.page*per+r]; if(!it) break; poster(it.icon,it.name,cx+(r%6)*(pw+20),138+Math.floor(r/6)*(pw*1.5+66),pw,pw*1.5,(isM?'mv:':'sr:')+(L.page*per+r),0,it,isM?'m':'s'); }
     }else{ const it=L.cur; head(it?it.name:'','Choisis un épisode'); bt('lback','← Séries',LW-330,36,260,60,{fs:26});
       if(!L.eps){ x.fillStyle='#9aa4bd'; x.font='28px system-ui,sans-serif'; x.fillText(L.msg||'Chargement des épisodes…',cx,200); }
       else{ const ss=[...new Set(L.eps.map(e=>e.s))]; ss.slice(0,10).forEach((sn,i)=>bt('sn:'+sn,'Saison '+sn,cx+i*154,130,144,54,{on:sn===L.season,fs:22,r:12}));
@@ -2451,6 +2458,11 @@ function lobDraw(){
     if(!ownList.length){ x.fillStyle='#c8d0e4'; x.font='28px system-ui,sans-serif'; ['Le navigateur ne peut pas ouvrir ton explorateur de fichiers en VR.','Avant d\'entrer en VR : sur la page d\'accueil, touche « Mes vidéos » ou','« Mes photos », choisis tes fichiers, puis lance la VR (bouton 🥽).','Ils apparaîtront ici.'].forEach((t,i)=>x.fillText(t,cx,200+i*50)); }
     else{ const per=lobPer(); for(let r=0;r<per;r++){ const f=ownList[L.page*per+r]; if(!f) break; const i=L.page*per+r; bt('ow:'+i,(f.img?'🖼️  ':'🎬  ')+clip(f.sub,60),cx,140+r*88,cw,76,{left:true,fs:28}); } }
     pager();
+  }else if(L.tab==='ctry'){
+    head('Pays','Films et séries affichés (accueil et « Récents ») · aucun choix = tout');
+    const av=ctryAvail(); bt('ct:ALL','Tout afficher',cx,140,cw,76,{on:!ctrySel.length,fs:28});
+    av.slice(0,12).forEach(([k,n],i)=>{ const bw=(cw-20)/2, bx=cx+(i%2)*(bw+20), by=236+Math.floor(i/2)*92; bt('ct:'+k,(ctrySel.includes(k)?'✓  ':'')+(CTN[k]||k)+'  ('+n+')',bx,by,bw,80,{on:ctrySel.includes(k),fs:28,left:true}); });
+    if(!av.length){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText('Aucun pays reconnu dans les noms de catégories.',cx,260); }
   }else if(L.tab==='env'){
     head('Ambiance','Le décor autour de l\'écran, aussi pendant la lecture');
     ENVS.forEach((e,i)=>{ const bw=(cw-24)/2, bx=cx+(i%2)*(bw+24), by=150+Math.floor(i/2)*290; const b={id:'env:'+e[0],x:bx,y:by,w:bw,h:260}; L.btns.push(b); rr(x,bx,by,bw,260,26,store.env===e[0]?'#2b4fd6':(L.hover===b.id?'#3b6cff':'#161c2c')); x.fillStyle='#fff'; x.font='88px system-ui,sans-serif'; x.fillText(e[1],bx+34,by+96); x.font='700 38px system-ui,sans-serif'; x.fillText(e[2],bx+34,by+190); if(store.env===e[0]){ x.fillStyle='#a8c0ff'; x.font='24px system-ui,sans-serif'; x.fillText('✓ Actuel',bx+34,by+230); } });
@@ -2480,6 +2492,7 @@ function lobAct(id){
   else if(id.startsWith('ow:')){ lobbyToggle(false); playOwn(+id.slice(3)); return; }
   else if(id.startsWith('rs:')){ const e=L.resume[+id.slice(3)]; if(e){ lobbyToggle(false); resumeEntry(e); return; } }
   else if(id.startsWith('env:')) setEnv(id.slice(4));
+  else if(id.startsWith('ct:')){ const k=id.slice(3); ctrySel=k==='ALL'?[]:(ctrySel.includes(k)?ctrySel.filter(v=>v!==k):[...ctrySel,k]); try{ localStorage.setItem('ctry',JSON.stringify(ctrySel)); }catch(e){} hc=null; }
   lobDraw();
 }
 function lobPage(n){ L.page+=n; lobDraw(); }
@@ -2614,7 +2627,7 @@ function loop(){
   pollInput(); grabMove();
   const Mq=MODES[store.mode].q;
   if(Mq){ const now=performance.now(); updateDepth(now);
-    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ neuralEase(); tex=nTex; } else nW=0; } }
+    let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ if((nFr=(nFr+1)&1)===0) neuralEase(); tex=nTex; } else nW=0; } }
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
       if(u.win) u.win.value=tune.win;
