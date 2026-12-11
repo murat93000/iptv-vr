@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.17.2', APP_BUILD='2026-12-12 01:50';
+const APP_VERSION='1.17.3', APP_BUILD='2026-12-12 02:20';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1816,6 +1816,11 @@ function initThree(){
   vtex=new THREE.VideoTexture(video);
   vtex.minFilter=THREE.LinearFilter; vtex.magFilter=THREE.LinearFilter;
   vtex.generateMipmaps=false; vtex.encoding=THREE.sRGBEncoding;
+  /* la texture vidéo n'est renvoyée au GPU que quand le film présente une NOUVELLE image (24-30/s), pas à chaque image VR (72-90/s) : énorme gain en 4K */
+  vtex.update=function(){}; let vkLast=0; const vkick=()=>{ vkLast=performance.now(); vtex.needsUpdate=true; try{ video.requestVideoFrameCallback(vkick); }catch(e){} };
+  if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(vkick);
+  setInterval(()=>{ if(video.readyState>=2&&!video.paused&&performance.now()-vkLast>150) vtex.needsUpdate=true; },33);
+  ['loadeddata','seeked','canplay'].forEach(ev=>video.addEventListener(ev,()=>{ vtex.needsUpdate=true; }));
   gridObj=new THREE.GridHelper(30,30,0x1a2236,0x10141e); scene.add(gridObj);
   group=new THREE.Group(); scene.add(group);
   // petit bandeau d'information
@@ -2323,7 +2328,7 @@ function sideAct(id){
 function sideToggle(force){
   const open=force===undefined?!vside.visible:force; vside.visible=open;
   if(open){
-    if(ui.open) togglePanel(false); if(lob&&lob.visible) lob.visible=false;
+    if(ui.open) togglePanel(false); if(lob&&lob.visible) lobbyToggle(false,true);
     try{ const xc=renderer.xr.getCamera(camera); xc.updateMatrixWorld(true);
       const head=new THREE.Vector3().setFromMatrixPosition(xc.matrixWorld), q=new THREE.Quaternion().setFromRotationMatrix(xc.matrixWorld);
       const f=new THREE.Vector3(0,0,-1).applyQuaternion(q); f.y=0; if(f.lengthSq()<1e-4) f.set(0,0,-1); f.normalize();
@@ -2478,7 +2483,7 @@ function lobSelectCat(i){
 }
 function lobPlayMovie(it){ const key='m:'+it.id, h=hist[key], at=h&&!h.done&&h.t>20?h.t:0; lobbyToggle(false); playVod({kind:'movie',key,name:it.name,sub:'',icon:it.icon,url:movieUrl(it),favKey:key,list:null,idx:0},at); }
 function lobAct(id){
-  if(id==='lclose'){ lobbyToggle(false); return; }
+  if(id==='lclose'){ lobbyToggle(false,true); return; }
   if(id.startsWith('tab:')){ L.tab=id.slice(4); L.view='cats'; L.page=0; L.eps=null; }
   else if(id==='pg-') L.page--; else if(id==='pg+') L.page++;
   else if(id==='lback'){ if(L.tab==='series'&&L.view==='eps') L.view='list'; else L.view='cats'; L.page=0; }
@@ -2496,8 +2501,11 @@ function lobAct(id){
   lobDraw();
 }
 function lobPage(n){ L.page+=n; lobDraw(); }
-function lobbyToggle(force){
-  const open=force===undefined?!lob.visible:force; lob.visible=open;
+let lobPaused=false;
+function lobbyToggle(force,resume){
+  const open=force===undefined?!lob.visible:force; lob.visible=open; group.visible=!open;
+  if(open){ if(!video.paused&&(current||vodCtx)){ lobPaused=true; video.pause(); } }
+  else{ if(lobPaused&&resume){ try{ video.play(); }catch(e){} } lobPaused=false; }
   if(open){
     if(ui.open) togglePanel(false); if(vside.visible) sideToggle(false);
     try{ const xc=renderer.xr.getCamera(camera); xc.updateMatrixWorld(true);
@@ -2524,7 +2532,7 @@ function updateLasers(){
 }
 function togglePanel(force){
   ui.open=force===undefined?!ui.open:force; panel.visible=ui.open;
-  if(ui.open){ if(vside&&vside.visible) vside.visible=false; if(lob&&lob.visible) lob.visible=false;
+  if(ui.open){ if(vside&&vside.visible) vside.visible=false; if(lob&&lob.visible) lobbyToggle(false,true);
     const i=vodCtx?vodCtx.idx:(current?view.findIndex(c=>c.url===current.url):-1);
     ui.scroll=Math.max(0,i<0?0:i-2); ui.hover=null; ui.focusOn=false; ui.fr=0; ui.fc=1; ui.until=performance.now()+20000; hud.visible=false; placePanel(); drawPanel();
   }
@@ -2626,7 +2634,7 @@ function pollInput(){
 function loop(){
   pollInput(); grabMove();
   const Mq=MODES[store.mode].q;
-  if(Mq){ const now=performance.now(); updateDepth(now);
+  if(Mq&&!lob.visible){ const now=performance.now(); updateDepth(now);
     let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ if((nFr=(nFr+1)&1)===0) neuralEase(); tex=nTex; } else nW=0; } }
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
@@ -2648,7 +2656,7 @@ async function toggleVR(){
     initThree(); buildScreen();
     let mode='immersive-vr';
     if(store.pt){ let ok=false; try{ ok=await navigator.xr.isSessionSupported('immersive-ar'); }catch(e){} if(ok) mode='immersive-ar'; else showMsg('Fond réel (passthrough) non disponible dans ce navigateur : VR classique.'); }
-    xrAR=mode==='immersive-ar'; scene.background=xrAR?null:new THREE.Color(0x05060a); gridObj.visible=!xrAR; buildEnv(true); renderer.setClearAlpha(xrAR?0:1);
+    xrAR=mode==='immersive-ar'; scene.background=xrAR?null:new THREE.Color(0x05060a); gridObj.visible=!xrAR; group.visible=true; lob.visible=false; lobPaused=false; buildEnv(true); renderer.setClearAlpha(xrAR?0:1);
     const s=await navigator.xr.requestSession(mode,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
     xrSession=s;
     s.addEventListener('end',()=>{ xrSession=null; renderer.setAnimationLoop(null); ui.open=false; panel.visible=false; $('#btnVR').textContent='🥽 Entrer en VR'; if(restartVR){ restartVR=false; setTimeout(()=>toggleVR(),400); } });
