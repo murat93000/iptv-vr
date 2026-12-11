@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback customCb;
     private FrameLayout root;
     private WebChromeClient chrome;
+    private android.webkit.ValueCallback<Uri[]> fileCb;
     private final OkHttpClient http = new OkHttpClient.Builder()
             .followRedirects(true).followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build();
@@ -77,6 +78,17 @@ public class MainActivity extends Activity {
             }
         });
         chrome = new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView w, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
+                i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+                i.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try { startActivityForResult(i, 77); } catch (Exception e) { fileCb = null; return false; }
+                return true;
+            }
             @Override public void onShowCustomView(View v, CustomViewCallback cb) {
                 if (customView != null) { cb.onCustomViewHidden(); return; }
                 customView = v; customCb = cb;
@@ -128,6 +140,16 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onPause() { super.onPause(); }
+    @Override protected void onActivityResult(int rc, int res, android.content.Intent d) {
+        if (rc == 77) {
+            Uri[] r = null;
+            if (res == RESULT_OK && d != null) {
+                if (d.getClipData() != null) { int n = d.getClipData().getItemCount(); r = new Uri[n]; for (int k = 0; k < n; k++) r[k] = d.getClipData().getItemAt(k).getUri(); }
+                else if (d.getData() != null) r = new Uri[]{d.getData()};
+            }
+            if (fileCb != null) { fileCb.onReceiveValue(r); fileCb = null; }
+        } else super.onActivityResult(rc, res, d);
+    }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
     @Override public void onBackPressed() {
