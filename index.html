@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.16.2', APP_BUILD='2026-12-11 23:30';
+const APP_VERSION='1.16.3', APP_BUILD='2026-12-11 23:45';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2415,10 +2415,11 @@ function loop(){
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
       if(u.win) u.win.value=tune.win;
-      if(u.sgn){ if(m.material.userData.s0===undefined) m.material.userData.s0=u.sgn.value; u.sgn.value=-m.material.userData.s0*(tune.swap?-1:1); }
       if(u.kf){ u.kf.value=sk.kf; u.kn.value=sk.kn; u.cv.value=sk.cv; u.ts.value.set(1/tex.image.width,1/tex.image.height); }
       if(u.zf){ u.zf.value=sz.zf; u.zn.value=sz.zn; u.zc.value=sz.zc; u.ts.value.set(1/tex.image.width,1/tex.image.height); } } }
   updateLasers();
+  // sens des yeux (tous les modes stéréo, y compris la méthode A)
+  for(const m of group.children){ const u=m.material&&m.material.uniforms; if(u&&u.sgn){ if(m.material.userData.s0===undefined) m.material.userData.s0=u.sgn.value; u.sgn.value=-m.material.userData.s0*(tune.swap?-1:1); } }
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
   else if(hud.visible&&performance.now()>(ui.hudNext||0)){ ui.hudNext=performance.now()+500; hudDraw(); }
