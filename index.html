@@ -400,6 +400,7 @@ html.tv .cat{font-size:20px;min-height:64px}
   <h3 style="margin:14px 0 6px;font-size:15px">Mes profils</h3>
   <div id="tPre"></div>
   <div class="row2" style="margin-top:6px"><input id="tName" maxlength="24" autocomplete="off" placeholder="Nom (ex. Profil 1)" style="flex:1"><button id="tSave">💾 Enregistrer ce réglage</button></div>
+  <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="tSwap" style="width:auto"> Inverser les yeux (gauche ↔ droite)</label>
   <div class="row2" style="margin-top:10px"><button id="tReset">Réinitialiser</button><span class="sp"></span><button id="tClose" class="primary">OK</button></div>
 </dialog>
 <dialog id="fdlg">
@@ -427,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.15.2', APP_BUILD='2026-12-11 22:20';
+const APP_VERSION='1.16.0', APP_BUILD='2026-12-11 22:45';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -677,8 +678,9 @@ const fmtTune=(t,v)=>(t[4]<0.1?v.toFixed(2):v.toFixed(1))+(t[6]||'');
 function drawPre(){ $('#tPre').innerHTML=tPre.length?tPre.map((q,i)=>`<div class="row2" style="margin:4px 0"><span style="flex:1">${esc(q.n)}</span><button data-l="${i}">Charger</button><button data-d="${i}">✕</button></div>`).join(''):'<div style="color:#8a93ab">Aucun profil enregistré.</div>'; }
 $('#tPre').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.l!=null){ applyPre(+b.dataset.l); drawTList(); } else if(b.dataset.d!=null){ tPre.splice(+b.dataset.d,1); saveTPre(); drawPre(); } });
 $('#tSave').onclick=()=>{ const n=$('#tName').value.trim()||('Profil '+(tPre.length+1)); const v={}; TUNE.forEach(t=>v[t[0]]=tune[t[0]]); const i=tPre.findIndex(q=>q.n===n); if(i>=0) tPre[i]={n,v}; else tPre.push({n,v}); saveTPre(); $('#tName').value=''; drawPre(); };
-function drawTList(){ drawPre(); $('#tAI').textContent=aiState(); $('#tList').innerHTML=TUNE.map(t=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between"><span>${t[1]}</span><b id="tv_${t[0]}">${fmtTune(t,tune[t[0]])}</b></div><input type="range" data-k="${t[0]}" min="${t[2]}" max="${t[3]}" step="${t[4]}" value="${tune[t[0]]}" style="width:100%"></div>`).join(''); }
+function drawTList(){ drawPre(); $('#tAI').textContent=aiState(); $('#tSwap').checked=!!tune.swap; $('#tList').innerHTML=TUNE.map(t=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between"><span>${t[1]}</span><b id="tv_${t[0]}">${fmtTune(t,tune[t[0]])}</b></div><input type="range" data-k="${t[0]}" min="${t[2]}" max="${t[3]}" step="${t[4]}" value="${tune[t[0]]}" style="width:100%"></div>`).join(''); }
 $('#tList').addEventListener('input',e=>{ const k=e.target.dataset.k; if(!k) return; tune[k]=+e.target.value; const t=TUNE.find(q=>q[0]===k); $('#tv_'+k).textContent=fmtTune(t,tune[k]); saveTune(); });
+$('#tSwap').addEventListener('change',e=>{ tune.swap=e.target.checked?1:0; saveTune(); });
 $('#btnTune').onclick=()=>{ drawTList(); $('#tdlg').showModal(); };
 $('#tReset').onclick=()=>{ TUNE.forEach(t=>tune[t[0]]=t[5]); saveTune(); drawTList(); };
 $('#tClose').onclick=()=>$('#tdlg').close();
@@ -1977,8 +1979,8 @@ function neuralEase(){
   nTex.needsUpdate=true;
 }
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
-const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,''],['ipd','Écart stéréo (mm)',40,75,1,63,' mm']];
-const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); }
+const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,''],['conv','Convergence (+ = reculer)',-0.6,0.6,0.05,0,'°']];
+const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); tune.swap=sv.swap?1:0; }
 let tPre=[]; try{ tPre=JSON.parse(localStorage.getItem('tunePresets')||'[]')||[]; }catch(e){}
 const saveTPre=()=>{ try{ localStorage.setItem('tunePresets',JSON.stringify(tPre)); }catch(e){} };
 const applyPre=i=>{ const q=tPre[i]; if(!q) return; TUNE.forEach(t=>{ const v=+q.v[t[0]]; tune[t[0]]=isFinite(v)?Math.max(t[2],Math.min(t[3],v)):t[5]; }); saveTune(); };
@@ -1987,18 +1989,18 @@ const saveTune=()=>{ try{ localStorage.setItem('tune',JSON.stringify(tune)); }ca
 /* Confort : le relief est limité en ANGLE (à la distance de l'écran), pas en fraction d'écran.
    Derrière l'écran ≤ 0,55° (toujours moins que l'écartement des yeux), devant ≤ 1°. « doux/moyen/fort » ne font que multiplier ces plafonds. */
 function stereoK(M){
-  const fi=tune.ipd/63, s=M.p/0.02*tune.str*fi, asp=(video.videoWidth||16)/(video.videoHeight||9);
+  const fi=1, s=M.p/0.02*tune.str, asp=(video.videoWidth||16)/(video.videoHeight||9);
   const W=M.g==='curve'?Math.min(screenH*asp/dist,Math.PI*1.2)*dist:screenH*asp;
   const t=(a,cap)=>Math.tan(Math.min(a*s,cap)*Math.PI/180)*dist/2/W;  // plafonds absolus : au-delà, les yeux ne fusionnent plus (strabisme)
   const cm=Math.max(1,tune.str/2)*fi; // plafonds de confort : montent avec la force (> 2×) et suivent l'écart stéréo
-  return {kf:t(tune.far,0.9*cm),kn:t(tune.near,1.2*cm)};
+  return {kf:t(tune.far,0.9*cm),kn:t(tune.near,1.2*cm),cv:Math.tan(tune.conv*Math.PI/180)*dist/2/W};
 }
 /* Relief « tête » : l'écran est déformé en profondeur (le long des rayons issus de ta position de départ). Le décalage entre les yeux ET la parallaxe quand tu bouges la tête sont alors géométriquement corrects.
    Mêmes plafonds de confort que ci-dessus, exprimés en distance : disparité = IPD·z/(D±z). */
 function stereoZ(M){
-  const fi=tune.ipd/63, s=M.p/0.02*tune.str*fi, IPD=tune.ipd/1000, D=dist;
+  const fi=1, s=M.p/0.02*tune.str, IPD=0.063, D=dist;
   const mf=Math.min(Math.tan(Math.min(tune.far*s,0.9*Math.max(1,tune.str/2)*fi)*Math.PI/180)*D,IPD*0.8), mn=Math.tan(Math.min(tune.near*s,1.2*Math.max(1,tune.str/2)*fi)*Math.PI/180)*D;
-  return {zf:Math.min(mf*D/(IPD-mf),3)*tune.mesh, zn:Math.min(mn*D/(IPD+mn),1.5)*tune.mesh};
+  return {zf:Math.min(mf*D/(IPD-mf),3)*tune.mesh, zn:Math.min(mn*D/(IPD+mn),1.5)*tune.mesh, zc:Math.max(-1.5,Math.min(3,Math.tan(tune.conv*Math.PI/180)*D*D/IPD))*tune.mesh};
 }
 function buildScreen(){
   while(group.children.length){ const m=group.children[0]; group.remove(m); m.geometry.dispose(); m.material.dispose(); }
@@ -2023,20 +2025,20 @@ function buildScreen(){
       uv.needsUpdate=true;
     }
     const mat=M.h?new THREE.ShaderMaterial({
-      uniforms:{map:{value:vtex},dmap:{value:depthTex},zf:{value:0},zn:{value:0},win:{value:tune.win},ts:{value:new THREE.Vector2(1/NW,1/NH)},P0:{value:new THREE.Vector3(0,1.6,0)}},
+      uniforms:{map:{value:vtex},dmap:{value:depthTex},zf:{value:0},zn:{value:0},zc:{value:0},win:{value:tune.win},ts:{value:new THREE.Vector2(1/NW,1/NH)},P0:{value:new THREE.Vector3(0,1.6,0)}},
       side:THREE.DoubleSide,
-      vertexShader:'uniform sampler2D dmap;uniform float zf;uniform float zn;uniform float win;uniform vec2 ts;uniform vec3 P0;varying vec2 vUv;'
+      vertexShader:'uniform sampler2D dmap;uniform float zf;uniform float zn;uniform float zc;uniform float win;uniform vec2 ts;uniform vec3 P0;varying vec2 vUv;'
         // profondeur fortement lissée (moyenne de 25 points) : plus d'ondulations, relief en grandes formes
         +'void main(){vUv=uv;float t=0.0;for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++)t+=texture2D(dmap,uv+vec2(float(i),float(j))*ts*2.0).r;'
         +'float d=clamp((t/25.0-128.0/255.0)*2.0,-1.0,1.0);d=mix(d,(d-1.0)*0.5,win);'
-        +'vec3 r=(modelMatrix*vec4(position,1.0)).xyz-P0;float L=length(r);float zb=d>0.0?-d*zn:-d*zf;'
+        +'vec3 r=(modelMatrix*vec4(position,1.0)).xyz-P0;float L=length(r);float zb=(d>0.0?-d*zn:-d*zf)+zc;'
         +'float sc=max(0.3,1.0+zb/L);gl_Position=projectionMatrix*viewMatrix*vec4(P0+r*sc,1.0);}',
       fragmentShader:'uniform sampler2D map;varying vec2 vUv;void main(){gl_FragColor=vec4(texture2D(map,vUv).rgb,1.0);}'
     }):M.p?new THREE.ShaderMaterial({
-      uniforms:{map:{value:vtex},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p},kf:{value:stereoK(M).kf},kn:{value:stereoK(M).kn},win:{value:tune.win},ts:{value:new THREE.Vector2(1/DW,1/DH)}},
+      uniforms:{map:{value:vtex},dmap:{value:depthTex},sgn:{value:eye===1?-1:1},k:{value:M.p},kf:{value:stereoK(M).kf},kn:{value:stereoK(M).kn},cv:{value:stereoK(M).cv},win:{value:tune.win},ts:{value:new THREE.Vector2(1/DW,1/DH)}},
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       // profondeur estimée : bas de l'image = proche, zones claires/détaillées floutées = plus proches ; décalage horizontal opposé par œil
-      fragmentShader:M.q?('uniform sampler2D map;uniform sampler2D dmap;uniform float sgn;uniform float kf;uniform float kn;uniform float win;uniform vec2 ts;varying vec2 vUv;'
+      fragmentShader:M.q?('uniform sampler2D map;uniform sampler2D dmap;uniform float sgn;uniform float kf;uniform float kn;uniform float cv;uniform float win;uniform vec2 ts;varying vec2 vUv;'
         // profondeur ré-échantillonnée en suivant les contours de l'image (bords nets), puis décalage corrigé par 2 itérations (moins de doublons aux bords)
         +'float Lm(vec2 p){return dot(texture2D(map,p).rgb,vec3(.299,.587,.114));}'
         +'float Dp(vec2 p){float l0=Lm(p);float t=texture2D(dmap,p).r;float w=1.0;'
@@ -2045,7 +2047,7 @@ function buildScreen(){
         +'for(int i=0;i<4;i++){vec2 q=p+o[i];float dl=Lm(q)-l0;float wq=exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
         +'for(int i=0;i<4;i++){vec2 q=p+o2[i];float dl=Lm(q)-l0;float wq=0.7*exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
         +'return (t/w-128.0/255.0)*2.0;}'
-        +'float S(float u){u=clamp(u,-1.0,1.0);u=mix(u,(u-1.0)*0.5,win);return u>0.0?u*kn:u*kf;}'
+        +'float S(float u){u=clamp(u,-1.0,1.0);u=mix(u,(u-1.0)*0.5,win);return (u>0.0?u*kn:u*kf)-cv;}'
         +'void main(){vec2 p=vUv;for(int i=0;i<2;i++){p.x=vUv.x-sgn*S(Dp(p));}'
         +'gl_FragColor=vec4(texture2D(map,vec2(clamp(p.x,0.0,1.0),vUv.y)).rgb,1.0);}'):
 'uniform sampler2D map;uniform float sgn;uniform float k;varying vec2 vUv;'
@@ -2133,11 +2135,12 @@ function drawPanel(){
       x.fillStyle='#7aa2ff'; x.fillText(fmtTune(t,tune[t[0]]),600,y+15);
       [['t-'+t[0],'−',700],['t+'+t[0],'+',830]].forEach(([id,l,bx])=>{ const o={id,x:bx,y:y,w:110,h:31}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover===id?'#3b6cff':'#1a2236'); x.fillStyle='#fff'; x.font='28px system-ui,sans-serif'; x.textAlign='center'; x.fillText(l,o.x+55,o.y+15); x.textAlign='left'; }); });
     const yb=y0+TUNE.length*rh+4;
-    btn('treset','Réinitialiser',28,yb,260,38,false);
-    btn('tpre',tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',298,yb,698,38,false);
+    btn('treset','Réinitialiser',28,yb,190,38,false);
+    btn('tswap',tune.swap?'Yeux inversés : OUI':'Inverser les yeux',706,yb,290,38,!!tune.swap);
+    btn('tpre',tPre.length?('Profil ▸ '+(tPre[tPreI]?clip(tPre[tPreI].n,18):'choisir ('+tPre.length+')')):'Aucun profil (créer sur la page)',226,yb,472,38,false);
     x.fillStyle=(nStatus==='ready'&&MODES[store.mode].q===2)?'#7be28f':'#ffb36b'; x.font='20px system-ui,sans-serif'; x.fillText(clip(aiState(),64),28,yb+62);
     x.fillStyle='#9aa4bd'; x.font='18px system-ui,sans-serif'; x.fillText('Stick gauche ▲▼ : choisir · Gâchette + stick ◀▶ : régler',28,yb+86);
-    ui.nav=[B.map(b=>b[0]),['tune','alg','t2d']].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['treset','tpre']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
+    ui.nav=[B.map(b=>b[0]),['tune','alg','t2d']].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['treset','tpre','tswap']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
     panelTex.needsUpdate=true; return;
   }
   if(MODES[store.mode].q===2){ const o={id:'iadev',x:PW-250,y:PH-62,w:222,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover==='iadev'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText('IA : '+(store.nDev==='cpu'?'processeur':'GPU auto')+' ⇄',o.x+o.w/2,o.y+o.h/2); x.textAlign='left'; }
@@ -2332,6 +2335,7 @@ function act(id){
   else if(id==='mode') setMode(modeKeys[(modeKeys.indexOf(store.mode)+1)%modeKeys.length]);
   else if(id==='tune'){ ui.tune=!ui.tune; drawPanel(); }
   else if(id==='t2d'){ if(famOf(store.mode)>=0){ tPrev3=store.mode; setMode('flat'); } else setMode(tPrev3||'q3dm'); drawPanel(); }
+  else if(id==='tswap'){ tune.swap=tune.swap?0:1; saveTune(); drawPanel(); hudShow(tune.swap?'Yeux inversés':'Yeux normaux'); }
   else if(id==='tpre'){ if(tPre.length){ tPreI=(tPreI+1)%tPre.length; applyPre(tPreI); drawPanel(); } }
   else if(id==='treset'){ TUNE.forEach(t=>tune[t[0]]=t[5]); saveTune(); drawPanel(); }
   else if(id[0]==='t'&&(id[1]==='-'||id[1]==='+')){ const t=TUNE.find(q=>q[0]===id.slice(2)); if(t){ tune[t[0]]=Math.round(Math.max(t[2],Math.min(t[3],tune[t[0]]+(id[1]==='+'?1:-1)*t[4]))*100)/100; saveTune(); drawPanel(); } }
@@ -2409,8 +2413,9 @@ function loop(){
     const Mm=MODES[store.mode], sk=Mm.h?null:stereoK(Mm), sz=Mm.h?stereoZ(Mm):null;
     for(const m of group.children) if(m.material&&m.material.uniforms&&m.material.uniforms.dmap){ const u=m.material.uniforms; u.dmap.value=tex;
       if(u.win) u.win.value=tune.win;
-      if(u.kf){ u.kf.value=sk.kf; u.kn.value=sk.kn; u.ts.value.set(1/tex.image.width,1/tex.image.height); }
-      if(u.zf){ u.zf.value=sz.zf; u.zn.value=sz.zn; u.ts.value.set(1/tex.image.width,1/tex.image.height); } } }
+      if(u.sgn){ if(m.material.userData.s0===undefined) m.material.userData.s0=u.sgn.value; u.sgn.value=m.material.userData.s0*(tune.swap?-1:1); }
+      if(u.kf){ u.kf.value=sk.kf; u.kn.value=sk.kn; u.cv.value=sk.cv; u.ts.value.set(1/tex.image.width,1/tex.image.height); }
+      if(u.zf){ u.zf.value=sz.zf; u.zn.value=sz.zn; u.zc.value=sz.zc; u.ts.value.set(1/tex.image.width,1/tex.image.height); } } }
   updateLasers();
   if(ui.open){ updateHover(); if(performance.now()>ui.until) togglePanel(false); else if(performance.now()>(ui.nextDraw||0)){ ui.nextDraw=performance.now()+1000; drawPanel(); } }
   if(hud.visible&&performance.now()>hudUntil) hud.visible=false;
