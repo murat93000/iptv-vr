@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.17.0', APP_BUILD='2026-12-12 00:30';
+const APP_VERSION='1.17.1', APP_BUILD='2026-12-12 01:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1426,10 +1426,29 @@ function contItems(){
   }
   return out;
 }
+const CT={FR:['FR','FRANCE','FRENCH','FRANCAIS','FRANCAISE','VF','VOSTFR'],TR:['TR','TURKEY','TURKIYE','TURQUIE','TURK','TURKISH','TURC'],AR:['AR','ARABIC','ARAB','ARABE'],EN:['EN','US','USA','UK','ENGLISH','ANGLAIS'],ES:['ES','SPAIN','SPANISH','ESPAGNE'],IT:['IT','ITALY','ITALIA','ITALIE'],DE:['DE','GERMANY','GERMAN','ALLEMAGNE'],PT:['PT','PORTUGAL','BR','BRASIL'],NL:['NL','NETHERLANDS','HOLLAND'],IN:['IN','INDIA','INDIAN','HINDI'],AF:['AF','AFRICA','AFRIQUE'],KR:['KR','KOREA','COREE'],RU:['RU','RUSSIA']};
+const CTN={FR:'🇫🇷 France',TR:'🇹🇷 Turquie',AR:'🌍 Arabe',EN:'🇬🇧 Anglais',ES:'🇪🇸 Espagne',IT:'🇮🇹 Italie',DE:'🇩🇪 Allemagne',PT:'🇵🇹 Portugal',NL:'🇳🇱 Pays-Bas',IN:'🇮🇳 Inde',AF:'🌍 Afrique',KR:'🇰🇷 Corée',RU:'🇷🇺 Russie'};
+const CTR=new Map(); for(const k in CT) for(const w of CT[k]) CTR.set(w,k);
+const ctryOf=cat=>{ const ws=String(cat||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().split(/[^A-Z]+/).filter(Boolean); for(const w of ws.slice(0,3)){ const k=CTR.get(w); if(k) return k; } return ''; };
+let ctrySel=[]; try{ ctrySel=JSON.parse(localStorage.getItem('ctry')||'[]')||[]; }catch(e){}
+const ctryOk=cat=>!ctrySel.length||ctrySel.includes(ctryOf(cat));
+function ctryAvail(){ const m=new Map(); for(const i of [...mv,...sv]){ const k=ctryOf(i.cat); if(k) m.set(k,(m.get(k)||0)+1); } return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
+function ctryDlg(){
+  let d=$('#cdlg'); if(!d){ d=document.createElement('dialog'); d.id='cdlg'; document.body.appendChild(d); }
+  const av=ctryAvail();
+  d.innerHTML='<h2>Pays à l\'accueil</h2><div style="color:#8a93ab;margin-bottom:10px">Choisis les pays dont tu veux voir les films et séries sur l\'accueil (et en VR, « Récents »). Aucun choix = tout afficher. Les catégories complètes restent accessibles partout.</div><div id="cList" style="display:flex;flex-wrap:wrap;gap:8px"></div><div class="row2" style="margin-top:14px"><button id="cAll">Tout afficher</button><span class="sp"></span><button id="cOk" class="primary">OK</button></div>';
+  const L=d.querySelector('#cList'); if(!av.length) L.textContent='Aucun pays reconnu dans les noms de catégories.';
+  av.forEach(([k,n])=>{ const b=document.createElement('button'); b.textContent=(CTN[k]||k)+' ('+n+')'; const sync=()=>{ b.className=ctrySel.includes(k)?'primary':''; }; sync(); b.onclick=()=>{ ctrySel=ctrySel.includes(k)?ctrySel.filter(x=>x!==k):[...ctrySel,k]; sync(); }; L.appendChild(b); });
+  d.querySelector('#cAll').onclick=()=>{ ctrySel=[]; L.querySelectorAll('button').forEach(b=>b.className=''); };
+  d.querySelector('#cOk').onclick=()=>{ try{ localStorage.setItem('ctry',JSON.stringify(ctrySel)); }catch(e){} hc=null; sortCache={}; d.close(); if(curView==='home') renderPage('home'); };
+  d.showModal();
+}
+document.addEventListener('click',e=>{ if(e.target.closest('#ctryBtn')) ctryDlg(); });
 function homeData(){
   if(hc) return hc;
   const by=(items)=>{ const m=new Map(); for(const i of items){ let a=m.get(i.cat); if(!a) m.set(i.cat,a=[]); if(a.length<24) a.push(i); } return [...m.entries()].filter(([,a])=>a.length>=6).sort((x,y)=>y[1].length-x[1].length).slice(0,4); };
-  return hc={rm:sortedOf('movies','recent').slice(0,24),rs:sortedOf('series','recent').slice(0,24),mc:by(sortedOf('movies','recent')),sc:by(sortedOf('series','recent'))};
+  const fm=sortedOf('movies','recent').filter(i=>ctryOk(i.cat)), fs=sortedOf('series','recent').filter(i=>ctryOk(i.cat));
+  return hc={rm:fm.slice(0,24),rs:fs.slice(0,24),mc:by(fm),sc:by(fs)};
 }
 let heroKey='';
 const ownTile='<div class="tiles own"><button class="tile t-own" data-own="vid"><span class="ic">🎬</span><b>Mes vidéos</b><small>Lire un fichier vidéo (2D ou relief)</small></button><button class="tile t-own" data-own="img"><span class="ic">🖼️</span><b>Mes photos</b><small>Voir mes images (2D ou relief)</small></button></div>';
@@ -1445,7 +1464,7 @@ function homeHtml(){
     hero=`<div class="hero"><div class="bg" style="background-image:url('${esc(imgSrc(it.icon))}')"></div><img class="poster" alt="" referrerpolicy="no-referrer" src="${esc(imgSrc(it.icon))}" onerror="this.remove()"><div class="txt"><div class="tag">${t==='m'?'Film':'Série'}${it.year?' · '+esc(it.year):''} · ${esc(it.cat)}</div><h2>${esc(it.name)}</h2><p id="heroPlot">${esc(it.plot||'')}</p><div class="btns"><button class="primary" data-key="${heroKey}">▶ Découvrir</button></div></div></div>`;
   }else{ heroKey=''; hero=`<div class="hero empty"><div class="bg"></div><div class="txt"><h2>Bonjour ${esc(profile.name)}</h2><p>Que veux-tu regarder ?</p></div></div>`; }
   const tiles=`${ownTile}<div class="tiles"><button class="tile t-live" data-go="live"><span class="ic">📺</span><b>TV en direct</b><small>${channels.length.toLocaleString('fr-FR')} chaînes</small></button><button class="tile t-mov" data-go="movies"><span class="ic">🎬</span><b>Films</b><small>${mv.length.toLocaleString('fr-FR')} titres</small></button><button class="tile t-ser" data-go="series"><span class="ic">📚</span><b>Séries</b><small>${sv.length.toLocaleString('fr-FR')} séries</small></button></div>`;
-  let h=hero+tiles;
+  let h=hero+tiles+`<div style="padding:0 16px 6px"><button class="lnk" id="ctryBtn">🌍 Pays à l'accueil : ${ctrySel.length?ctrySel.map(k=>esc(CTN[k]||k)).join(', '):'tous'} ›</button></div>`;
   h+=rowH('Continuer la lecture',contItems().map(cardH).join(''));
   h+=rowH('Ma liste',[...mylist].map(k=>{ const it=(k[0]==='m'?movById:serById).get(k.slice(2)); return it?cardM(it,k[0]):''; }).join(''));
   let fc='',n=0; channels.forEach((c,i)=>{ if(n<30&&favs.has(c.url)){ fc+=cardC(c,i); n++; } });
@@ -1803,7 +1822,7 @@ function initThree(){
   const c=document.createElement('canvas'); c.width=1024; c.height=230; hudCtx=c.getContext('2d');
   hudTex=new THREE.CanvasTexture(c); hudTex.encoding=THREE.sRGBEncoding; hudTex.minFilter=THREE.LinearFilter; hudTex.generateMipmaps=false;
   hud=new THREE.Mesh(new THREE.PlaneGeometry(1.6,0.359),new THREE.MeshBasicMaterial({map:hudTex,transparent:true,depthTest:false}));
-  hud.position.set(0,1.0,-1.6); hud.rotation.x=-0.25; hud.renderOrder=10; hud.visible=false; scene.add(hud);
+  hud.position.set(0,0.3,-1.15); hud.rotation.x=-0.85; hud.renderOrder=10; hud.visible=false; scene.add(hud);
   // panneau de menu pointable
   const pc=document.createElement('canvas'); pc.width=PW; pc.height=PH; panelCtx=pc.getContext('2d');
   panelTex=new THREE.CanvasTexture(pc); panelTex.encoding=THREE.sRGBEncoding; panelTex.minFilter=THREE.LinearFilter; panelTex.generateMipmaps=false;
@@ -1940,15 +1959,19 @@ function neuralStep(now){
     nWorker.postMessage({t:'frame',buf:id.data.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[id.data.buffer]);
   }catch(e){ nBusy=false; }
 }
-let nBad=0;
+let nBad=0, nAvg=null;
 function neuralDone(f){
   { let ok=true, mn=Infinity, mx=-Infinity; for(let i=0;i<f.length;i++){ const v=f[i]; if(!(v===v)||v===Infinity||v===-Infinity){ ok=false; break; } if(v<mn) mn=v; if(v>mx) mx=v; }
     if(!ok||mx-mn<1e-6){ nBad++; nBusy=false; nNext=performance.now()+NEURAL_GAP; return; } } // analyse vide ou corrompue (NaN) : on garde la dernière bonne profondeur
   /* f = profondeur relative brute (grand = proche). Normalisation LISSÉE dans le temps (percentiles 3 %/97 %) : plus de « pompage » du relief d'une image à l'autre */
-  const n=f.length, srt=Float32Array.from(f).sort();
+  const n=f.length; let srt=Float32Array.from(f).sort();
+  const lo0=srt[Math.floor(n*0.03)], hi0=srt[Math.floor(n*0.97)], r0=Math.max(1e-6,hi0-lo0);
+  let chg=0; if(nHave){ for(let i=0;i<n;i++){ const v=(f[i]-lo0)/r0; chg+=Math.abs((v<0?0:v>1?1:v)-nShape[i]); } chg/=n; }
+  const cut=!nHave||chg>0.34, ea=cut?1:0.06;
+  /* moyenne temporelle de la profondeur brute (le modèle « tremble » d'une analyse à l'autre) : coupure = on repart de zéro */
+  if(!nAvg||nAvg.length!==n||cut) nAvg=Float32Array.from(f); else for(let i=0;i<n;i++) nAvg[i]+=0.3*(f[i]-nAvg[i]);
+  f=nAvg; srt=Float32Array.from(f).sort();
   const lo=srt[Math.floor(n*0.03)], hi=srt[Math.floor(n*0.97)], mid=srt[Math.floor(n*0.70)], r=Math.max(1e-6,hi-lo);
-  let chg=0; if(nHave){ for(let i=0;i<n;i++){ const v=(f[i]-lo)/r; chg+=Math.abs((v<0?0:v>1?1:v)-nShape[i]); } chg/=n; }
-  const cut=!nHave||chg>0.22, ea=cut?1:0.15;
   nLo+=ea*(lo-nLo); nHi+=ea*(hi-nHi); nConv+=ea*(mid-nConv);
   /* scène plate (mur, gros plan) : ne pas étirer artificiellement le faible écart de profondeur, sinon relief énorme → strabisme */
   const rg=Math.max(1e-6,nHi-nLo,0.5*nHi), cv=Math.max(0.08,Math.min(0.92,(nConv-nLo)/rg)), a=cut?0.8:0.4;
@@ -1976,7 +1999,7 @@ for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const fx=x/(NW-1)*(DW-1), fy=y/(NH-1
 const nTmp=new Float32Array(NW*NH);
 function neuralEase(){
   /* la profondeur ne peut changer que lentement (les yeux ne supportent pas les sauts de disparité) ; plus vite seulement après un changement de plan */
-  const nCap=nCutWait?0.02:0.0035, nGain=nCutWait?0.2:0.05;
+  const nCap=nCutWait?0.015:0.0022, nGain=nCutWait?0.15:0.04;
   nW+=((nCutWait?tune.ai*0.7:tune.ai)-nW)*0.03; // jamais de bascule brutale vers B : le poids de l'IA ne varie que doucement
   const data=nTex.image.data;
   for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const i=y*NW+x, k=i*4; { const df=nCur[i]-nDisp[i], st=Math.max(-nCap,Math.min(nCap,nGain*df)); nDisp[i]+=st; }
@@ -2232,8 +2255,12 @@ const logoC=new Map();
 let redrawQ=0; const redrawSoon=()=>{ if(redrawQ) return; redrawQ=setTimeout(()=>{ redrawQ=0; if(vside&&vside.visible) sideDraw(); if(lob&&lob.visible) lobDraw(); },150); };
 function imgOf(u){
   if(!u) return null; let e=logoC.get(u); if(e) return e.ok?e.img:null;
-  e={ok:false,img:new Image()}; logoC.set(u,e); if(logoC.size>700) logoC.delete(logoC.keys().next().value);
-  e.img.crossOrigin='anonymous'; e.img.onload=()=>{ e.ok=true; redrawSoon(); }; e.img.onerror=()=>{}; e.img.src=imgSrc(u); return null;
+  e={ok:false,img:new Image(),n:0}; logoC.set(u,e); if(logoC.size>700) logoC.delete(logoC.keys().next().value);
+  /* sur le canvas VR, l'image doit autoriser CORS : 1) direct 2) ton proxy 3) service d'images public (ajoute CORS, redimensionne) */
+  const tries=[imgSrc(u)]; if(store.proxy&&/^https?:/i.test(u)) tries.push(proxify(u)); if(/^https?:/i.test(u)) tries.push('https://wsrv.nl/?w=360&output=jpg&url='+encodeURIComponent(u));
+  e.img.crossOrigin='anonymous'; e.img.onload=()=>{ e.ok=true; redrawSoon(); };
+  e.img.onerror=()=>{ if(++e.n<tries.length) e.img.src=tries[e.n]; };
+  e.img.src=tries[0]; return null;
 }
 const logoOf=c=>c?imgOf(c.logo):null;
 function sideChans(k){
@@ -2432,7 +2459,7 @@ function lobDraw(){
 }
 function lobSelectCat(i){
   const isM=L.tab==='movies', arr=isM?mv:sv, cl=L.catList(), e=cl[i]; if(!e) return;
-  if(i===0){ L.items=sortedOf(isM?'movies':'series','recent').slice(0,120); L.title='★ Récents'; }
+  if(i===0){ L.items=sortedOf(isM?'movies':'series','recent').filter(i=>ctryOk(i.cat)).slice(0,120); L.title='★ Récents'; }
   else if(i===1){ L.items=[...mylist].filter(k=>k[0]===(isM?'m':'s')).map(k=>(isM?movById:serById).get(k.slice(2))).filter(Boolean); L.title='Ma liste'; }
   else{ L.items=arr.filter(m=>m.cat===e[0]); L.title=e[0]; }
   L.view='list'; L.page=0;
