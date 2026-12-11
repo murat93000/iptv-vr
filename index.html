@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.16.1', APP_BUILD='2026-12-11 23:10';
+const APP_VERSION='1.16.2', APP_BUILD='2026-12-11 23:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1967,6 +1967,7 @@ let nW=0; const nBI=new Int32Array(NW*NH*4), nBW=new Float32Array(NW*NH*4);
 for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const fx=x/(NW-1)*(DW-1), fy=y/(NH-1)*(DH-1), x0=Math.min(DW-2,Math.floor(fx)), y0=Math.min(DH-2,Math.floor(fy)), tx=fx-x0, ty=fy-y0, o=(y*NW+x)*4;
   nBI[o]=y0*DW+x0; nBI[o+1]=y0*DW+x0+1; nBI[o+2]=(y0+1)*DW+x0; nBI[o+3]=(y0+1)*DW+x0+1;
   nBW[o]=(1-tx)*(1-ty); nBW[o+1]=tx*(1-ty); nBW[o+2]=(1-tx)*ty; nBW[o+3]=tx*ty; }
+const nTmp=new Float32Array(NW*NH);
 function neuralEase(){
   /* la profondeur ne peut changer que lentement (les yeux ne supportent pas les sauts de disparité) ; plus vite seulement après un changement de plan */
   const nCap=nCutWait?0.02:0.0035, nGain=nCutWait?0.2:0.05;
@@ -1975,7 +1976,10 @@ function neuralEase(){
   for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ const i=y*NW+x, k=i*4; { const df=nCur[i]-nDisp[i], st=Math.max(-nCap,Math.min(nCap,nGain*df)); nDisp[i]+=st; }
     const bv=dCur[nBI[k]]*nBW[k]+dCur[nBI[k+1]]*nBW[k+1]+dCur[nBI[k+2]]*nBW[k+2]+dCur[nBI[k+3]]*nBW[k+3];
     const d=(1-nW)*bv+nW*nDisp[i];
-    const v=Math.max(0,Math.min(255,Math.round(128+d*255))), o=((NH-1-y)*NW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
+    nTmp[i]=d; }
+  for(let y=0;y<NH;y++)for(let x=0;x<NW;x++){ // lissage 3×3 (bords nets conservés par la carte elle-même, ondulations évitées)
+    let a=0,c=0; for(let j=-1;j<=1;j++){ const yy=y+j; if(yy<0||yy>=NH) continue; for(let k=-1;k<=1;k++){ const xx=x+k; if(xx<0||xx>=NW) continue; a+=nTmp[yy*NW+xx]; c++; } }
+    const v=Math.max(0,Math.min(255,Math.round(128+(a/c)*255))), o=((NH-1-y)*NW+x)*4; data[o]=v; data[o+1]=v; data[o+2]=v; data[o+3]=255; }
   nTex.needsUpdate=true;
 }
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
@@ -2042,10 +2046,8 @@ function buildScreen(){
         // profondeur ré-échantillonnée en suivant les contours de l'image (bords nets), puis décalage corrigé par 2 itérations (moins de doublons aux bords)
         +'float Lm(vec2 p){return dot(texture2D(map,p).rgb,vec3(.299,.587,.114));}'
         +'float Dp(vec2 p){float l0=Lm(p);float t=texture2D(dmap,p).r;float w=1.0;'
-        +'vec2 o2[4];o2[0]=vec2(ts.x,ts.y)*3.0;o2[1]=vec2(-ts.x,ts.y)*3.0;o2[2]=vec2(ts.x,-ts.y)*3.0;o2[3]=vec2(-ts.x,-ts.y)*3.0;'
         +'vec2 o[4];o[0]=vec2(ts.x,0.);o[1]=vec2(-ts.x,0.);o[2]=vec2(0.,ts.y);o[3]=vec2(0.,-ts.y);'
         +'for(int i=0;i<4;i++){vec2 q=p+o[i];float dl=Lm(q)-l0;float wq=exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
-        +'for(int i=0;i<4;i++){vec2 q=p+o2[i];float dl=Lm(q)-l0;float wq=0.7*exp(-dl*dl*60.0);t+=wq*texture2D(dmap,q).r;w+=wq;}'
         +'return (t/w-128.0/255.0)*2.0;}'
         +'float S(float u){u=clamp(u,-1.0,1.0);u=mix(u,(u-1.0)*0.5,win);return (u>0.0?u*kn:u*kf)-cv;}'
         +'void main(){vec2 p=vUv;for(int i=0;i<2;i++){p.x=vUv.x-sgn*S(Dp(p));}'
