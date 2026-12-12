@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.18.0', APP_BUILD='2026-12-13 00:40';
+const APP_VERSION='1.18.1', APP_BUILD='2026-12-13 01:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1758,11 +1758,6 @@ const MODES={
   'q3d2':    {n:'2D→3D stable (fort)',     g:'plane',s:'',p:0.030,q:1},
   'q3dc':    {n:'2D→3D stable incurvé',    g:'curve',s:'',p:0.012,q:1},
   'q3dx':    {n:'2D→3D stable (très fort)', g:'plane',s:'',p:0.042,q:1},
-  'h3d':     {n:'Relief tête IA (doux) ★test',   g:'plane',s:'',p:0.014,q:2,h:1},
-  'h3dm':    {n:'Relief tête IA (moyen) ★test',  g:'plane',s:'',p:0.022,q:2,h:1},
-  'h3d2':    {n:'Relief tête IA (fort) ★test',   g:'plane',s:'',p:0.032,q:2,h:1},
-  'h3dc':    {n:'Relief tête IA incurvé ★test',  g:'curve',s:'',p:0.014,q:2,h:1},
-  'h3dx':    {n:'Relief tête IA (très fort) ★test', g:'plane',s:'',p:0.046,q:2,h:1},
   'n3d':     {n:'2D→3D IA (doux) ★test',    g:'plane',s:'',p:0.014,q:2},
   'n3dm':    {n:'2D→3D IA (moyen) ★test',   g:'plane',s:'',p:0.022,q:2},
   'n3d2':    {n:'2D→3D IA (fort) ★test',    g:'plane',s:'',p:0.032,q:2},
@@ -1776,6 +1771,7 @@ const MODES={
   '360-tb':  {n:'360° 3D haut/bas',        g:'s360', s:'tb'}
 };
 const modeKeys=Object.keys(MODES);
+if(/^h3d/.test(store.mode)) store.mode='n3dm'; // « Relief tête IA » supprimé
 if(!MODES[store.mode]) store.mode='flat';
 $('#mode').innerHTML=modeKeys.map(k=>`<option value="${k}">${MODES[k].n}</option>`).join('');
 $('#mode').value=store.mode;
@@ -2042,7 +2038,7 @@ function neuralEase(){
   nTex.needsUpdate=true;
 }
 /* Réglages 3D manuels (jauges). Sauvegardés ; appliqués en direct. */
-const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['mesh','Amplitude Relief tête',0.2,1.5,0.05,0.6,'×'],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,''],['conv','Convergence (+ = reculer)',-0.6,0.6,0.05,0,'°'],['pop','Avant-plan net/mobile (B)',0,1,0.05,0,'']];
+const TUNE=[['str','Force du relief',0.2,3,0.1,1,'×'],['far','Plafond arrière (confort)',0.2,0.9,0.05,0.55,'°'],['near','Plafond avant (sortie d\'écran)',0.2,1.2,0.05,1,'°'],['ai','Part de l\'IA (modes IA)',0,1,0.05,0.85,''],['win','Effet fenêtre (1 = derrière)',0,1,0.05,1,''],['conv','Convergence (+ = reculer)',-0.6,0.6,0.05,0,'°'],['pop','Avant-plan net/mobile (B)',0,1,0.05,0,'']];
 const tune={}; { let sv={}; try{ sv=JSON.parse(localStorage.getItem('tune')||'{}')||{}; }catch(e){} TUNE.forEach(t=>{ const v=+sv[t[0]]; tune[t[0]]=isFinite(v)&&sv[t[0]]!=null?Math.max(t[2],Math.min(t[3],v)):t[5]; }); tune.v=2; tune.swap=sv.v===2?(sv.swap?1:0):0; /* v1.16.1 : le sens des yeux par défaut est corrigé ; l'ancienne case « inversée » (=sens correct) devient le défaut */ }
 let tPre=[]; try{ tPre=JSON.parse(localStorage.getItem('tunePresets')||'[]')||[]; }catch(e){}
 const saveTPre=()=>{ try{ localStorage.setItem('tunePresets',JSON.stringify(tPre)); }catch(e){} };
@@ -2163,7 +2159,7 @@ function drawPanel(){
   x.fillStyle='#fff'; x.font='600 40px system-ui,sans-serif'; x.fillText(clip(vodCtx?vodCtx.name:(current?current.name:'Aucune chaîne'),30),28,38);
   const np=!vodCtx&&current&&curProg(current);
   x.fillStyle='#9aa4bd'; x.font='27px system-ui,sans-serif'; x.fillText(clip(vodCtx?(vodCtx.sub||fmtDur(video.currentTime)+' / '+fmtDur(video.duration)):(np?np.p[2]:'Choisis une chaîne ci-dessous'),44),28,80);
-  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillText('v'+APP_VERSION,PW-28,PH-18); if(MODES[store.mode].q===2){ x.textAlign='left'; x.fillStyle=nStatus==='error'?'#ff6b73':'#7aa2ff'; x.fillText(nStatus==='ready'?'IA '+nDev+' · '+nHz.toFixed(1)+'/s · '+Math.round(nMs)+' ms · '+NSIZES[nSz][0]+'px':(nStatus==='loading'?'IA : chargement…':(nStatus==='error'?'IA : '+clip(nErr,60):'IA')),28,PH-18); } x.textAlign='left';
+  x.textAlign='right'; x.fillStyle='#7aa2ff'; x.font='26px system-ui,sans-serif'; x.fillText(clip(MODES[store.mode].n,26),PW-28,38); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillStyle=fpsV>=60?'#7be28f':fpsV>=40?'#ffb36b':'#ff6b6b'; x.font='bold 26px system-ui,sans-serif'; x.fillText(Math.round(fpsV)+' fps',PW-28,72); x.fillStyle='#4d566e'; x.font='20px system-ui,sans-serif'; x.fillText('v'+APP_VERSION,PW-28,PH-18); if(MODES[store.mode].q===2){ x.textAlign='left'; x.fillStyle=nStatus==='error'?'#ff6b73':'#7aa2ff'; x.fillText(nStatus==='ready'?'IA '+nDev+' · '+nHz.toFixed(1)+'/s · '+Math.round(nMs)+' ms · '+NSIZES[nSz][0]+'px':(nStatus==='loading'?'IA : chargement…':(nStatus==='error'?'IA : '+clip(nErr,60):'IA')),28,PH-18); } x.textAlign='left';
   ui.btns=[];
   const B=[['prev','◀ Préc.'],['play',video.paused?'▶ Lire':'❚❚ Pause'],['next','Suiv. ▶'],['fav',(vodCtx?mylist.has(vodCtx.favKey):(current&&favs.has(current.url)))?'★ Fav':'☆ Fav'],['mute',video.muted?'Muet':'Son'],['home','🏠 Accueil'],['d3','2D→3D'],['exit','Quitter']];
   const gap=8, bw=(PW-56-gap*(B.length-1))/B.length;
@@ -2189,7 +2185,7 @@ function drawPanel(){
   if(ui.tune){
     const btn=(id,lbl,bx,by,bw,bh,on)=>{ const o={id,x:bx,y:by,w:bw,h:bh}; if(id) ui.btns.push(o); rr(x,bx,by,bw,bh,12,on?'#2b4fd6':(id&&ui.hover===id?'#3b6cff':'#151b2b')); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(lbl,bx+bw/2,by+bh/2); x.textAlign='left'; };
     // onglets
-    btn('tune','◀ Chaînes',28,176,200,52,false); btn('','🎚 3D',236,176,150,52,true); btn('alg',['Méthode A','Méthode B','Méthode C IA','Relief tête IA'][Math.max(0,famOf(store.mode))]+' ⇄',394,176,330,52,false); btn('t2d',famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',732,176,264,52,false);
+    btn('tune','◀ Chaînes',28,176,200,52,false); btn('','🎚 3D',236,176,150,52,true); btn('alg',['Méthode A','Méthode B','Méthode C IA'][Math.max(0,famOf(store.mode))]+' ⇄',394,176,330,52,false); btn('t2d',famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',732,176,264,52,false);
     x.textAlign='left'; const y0=246, rh=35;
     TUNE.forEach((t,i)=>{ const y=y0+i*rh;
       if(ui.focusOn&&ui.fr-2===i){ rr(x,18,y-1,PW-36,rh-1,9,'#1f3166'); }
@@ -2574,7 +2570,7 @@ function onSelect(ct){
   if(!ui.open){ togglePanel(true); return; }
   if(hand==='left'&&ui.focusOn){ const id=focusId(); if(id&&!(ui.tune&&/^t[-+]/.test(id))) act(id); ui.until=performance.now()+20000; }
 }
-const FAM=[['p3d','p3dm','p3d2','p3dc','p3d2'],['q3d','q3dm','q3d2','q3dc','q3dx'],['n3d','n3dm','n3d2','n3dc','n3dx'],['h3d','h3dm','h3d2','h3dc','h3dx']];
+const FAM=[['p3d','p3dm','p3d2','p3dc','p3d2'],['q3d','q3dm','q3d2','q3dc','q3dx'],['n3d','n3dm','n3d2','n3dc','n3dx']];
 const famOf=k=>FAM.findIndex(f=>f.includes(k));
 function act(id){
   if(id==='prev') step(-1);
@@ -2656,7 +2652,9 @@ function pollInput(){
   }
   if(rebuild&&MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen();
 }
+let fpsN=0, fpsT=0, fpsV=0, fpsPan=0;
 function loop(){
+  { const t=performance.now(); fpsN++; if(t-fpsT>=500){ fpsV=fpsN*1000/(t-fpsT); fpsN=0; fpsT=t; } if(ui.open&&t-fpsPan>500){ fpsPan=t; drawPanel(); } }
   pollInput(); grabMove();
   const Mq=MODES[store.mode].q;
   if(Mq&&!lob.visible){ const now=performance.now(); updateDepth(now);
@@ -2689,7 +2687,7 @@ async function toggleVR(){
     renderer.setAnimationLoop(loop);
     $('#btnVR').textContent='Quitter la VR';
     if(video.paused&&current) video.play().catch(()=>{});
-    if(current) hudShow(current.name); else if(vodCtx) hudShow(vodCtx.name); else lobbyToggle(true);
+    lobbyToggle(true);
   }catch(e){ showMsg('VR impossible : '+e.message); }
 }
 $('#btnVR').onclick=toggleVR;
