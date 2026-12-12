@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.17.7', APP_BUILD='2026-12-12 01:50';
+const APP_VERSION='1.17.8', APP_BUILD='2026-12-12 02:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -674,7 +674,7 @@ $('#fdAdd').onclick=()=>{
   folders.push(fdCh.kind==='cat'?{id:newId(),name:n,cats:[fdCh.key],urls:[]}:{id:newId(),name:n,cats:[],urls:[fdCh.key]}); saveFolders(); $('#fdNew').value=''; drawFdList();
 };
 $('#fdNew').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#fdAdd').click(); } });
-const aiState=()=>MODES[store.mode].q!==2?'IA : mode non-IA (méthode A/B)':nStatus==='ready'?('IA : active'+(nDev?' ('+nDev+')':'')+' · '+nHz.toFixed(1)+' analyses/s · part '+Math.round(nW*100)+' %'+(nBad?' · rejetées '+nBad:'')):nStatus==='error'?('IA : ERREUR '+(nErr||'')):'IA : chargement du modèle…';
+const aiState=()=>MODES[store.mode].q!==2?'IA : mode non-IA (méthode A/B)':nStatus==='ready'?('IA : active'+(nDev?' ('+nDev+')':'')+' · '+nHz.toFixed(1)+' analyses/s · part '+Math.round(nW*100)+' %'+(nMs?' · '+Math.round(nMs)+' ms · '+NSIZES[nSz][0]+'px':'')+(nBad?' · rejetées '+nBad:'')):nStatus==='error'?('IA : ERREUR '+(nErr||'')):'IA : chargement du modèle…';
 const fmtTune=(t,v)=>(t[4]<0.1?v.toFixed(2):v.toFixed(1))+(t[6]||'');
 function drawPre(){ $('#tPre').innerHTML=tPre.length?tPre.map((q,i)=>`<div class="row2" style="margin:4px 0"><span style="flex:1">${esc(q.n)}</span><button data-l="${i}">Charger</button><button data-d="${i}">✕</button></div>`).join(''):'<div style="color:#8a93ab">Aucun profil enregistré.</div>'; }
 $('#tPre').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.l!=null){ applyPre(+b.dataset.l); drawTList(); } else if(b.dataset.d!=null){ tPre.splice(+b.dataset.d,1); saveTPre(); drawPre(); } });
@@ -1911,7 +1911,7 @@ function updateDepth(now){
 const NEURAL_LIB='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm';
 let nLast=0, nStatus='off', nPipe=null, nRaw=null, nDev='', nErr='', nBusy=false, nNext=0, nHave=false, nCnt=0, nT0=0, nHz=0, nMs=0;
 const NEURAL_GAP=600; // pause mini entre deux analyses ; elle grandit si le casque peine (≤ 25 % de charge)
-const NSIZES=[[252,140],[196,112],[154,84]]; let nSz=0, nSlow=0, nCutWait=true; // nCutWait : changement de plan détecté, on garde la méthode B jusqu'à la prochaine analyse IA
+const NSIZES=[[252,140],[196,112],[154,84],[126,70],[98,56]]; let nSz=0, nSlow=0, nCutWait=true; // nCutWait : changement de plan détecté, on garde la méthode B jusqu'à la prochaine analyse IA
 const nDisp=new Float32Array(NW*NH), nShape=new Float32Array(NW*NH);
 let nLo=0, nHi=1, nConv=0.5;
 const nCur=new Float32Array(NW*NH), nCan=document.createElement('canvas'); nCan.width=252; nCan.height=140;
@@ -2003,9 +2003,9 @@ function neuralDone(f){
   }
   nHave=true; nCnt++; nCutWait=false; const now=performance.now();
   nMs=nMs*0.7+(now-nTIn)*0.3;
-  if(nMs>420){ if(++nSlow>=3&&nSz<NSIZES.length-1){ nSz++; nSlow=0; } } else nSlow=0;
+  if(nMs>420){ if(++nSlow>=2&&nSz<NSIZES.length-1){ nSz++; nSlow=0; } } else nSlow=0;
   if(now-nT0>2000){ nHz=nCnt*1000/(now-nT0); nCnt=0; nT0=now; }
-  nBusy=false; nNext=Math.max(nNext>now+NEURAL_GAP?nNext:0,now+Math.max(NEURAL_GAP,nMs*3));
+  nBusy=false; nNext=Math.max(nNext>now+NEURAL_GAP?nNext:0,now+Math.max(NEURAL_GAP,nMs*(/wasm/.test(nDev)?0.5:3))); // WebGPU : on laisse respirer l'affichage (×3) ; calcul CPU/wasm (autre cœur) : on enchaîne
 }
 // à chaque image : la profondeur affichée glisse vers la dernière analyse (pas de saccade entre deux analyses)
 video.addEventListener('loadstart',()=>{ nCutWait=true; nNext=performance.now()+2500; });
