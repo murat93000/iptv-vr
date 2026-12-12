@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.17.6', APP_BUILD='2026-12-12 01:40';
+const APP_VERSION='1.17.7', APP_BUILD='2026-12-12 01:50';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1975,7 +1975,7 @@ function neuralStep(now){
   try{
     const px=grabRGBA(nCan.width,nCan.height); { let m=0,c=0; for(let i=0;i<px.length;i+=64){ m+=px[i]+px[i+1]+px[i+2]; c+=3; } if(m/c/255<0.02&&dMean>0.1&&nBlk<4){ nBlk++; nNext=performance.now()+150; return; } nBlk=0; }
     nBusy=true; nTIn=performance.now(); nLast=nTIn;
-    nWorker.postMessage({t:'frame',buf:px.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[id.data.buffer]);
+    nWorker.postMessage({t:'frame',buf:px.buffer,w:nCan.width,h:nCan.height,sw:NSIZES[nSz][0],sh:NSIZES[nSz][1],DW:NW,DH:NH},[px.buffer]);
   }catch(e){ nBusy=false; }
 }
 let nBad=0, nAvg=null, nFr=0;
