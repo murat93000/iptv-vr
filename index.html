@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.17.8', APP_BUILD='2026-12-12 02:10';
+const APP_VERSION='1.17.9', APP_BUILD='2026-12-12 02:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1800,11 +1800,11 @@ function rr(x,px,py,w,h,r,fill){
 }
 function initThree(){
   if(renderer) return;
-  renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   renderer.outputEncoding=THREE.sRGBEncoding;
   renderer.xr.enabled=true;
-  renderer.xr.setReferenceSpaceType('local-floor'); try{ renderer.xr.setFoveation(1); }catch(e){}
+  renderer.xr.setReferenceSpaceType('local-floor'); try{ renderer.xr.setFoveation(0); }catch(e){}
   renderer.domElement.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px';
   document.body.appendChild(renderer.domElement);
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x05060a);
