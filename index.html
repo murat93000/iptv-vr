@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.18.1', APP_BUILD='2026-12-13 01:10';
+const APP_VERSION='1.19.0', APP_BUILD='2026-12-13 02:00';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -444,6 +444,8 @@ const store={
   nDev:localStorage.getItem('nDev')||'auto',
   ui:localStorage.getItem('ui')||'auto',
   engine:localStorage.getItem('engine')||'auto',
+  nModel:localStorage.getItem('nModel')||'da',
+  sharp:+(localStorage.getItem('sharp')||0),
   env:localStorage.getItem('env')||'cinema'
 };
 const video=$('#v'); video.crossOrigin='anonymous';
@@ -1957,13 +1959,47 @@ self.onmessage=async e=>{
     }catch(err){ self.postMessage({t:'error',msg:String(err&&err.message||err)}); }
   }
 };`;
+const MIDAS_WORKER=`
+let sess=null, O=null;
+self.onmessage=async e=>{
+  const m=e.data;
+  if(m.t==='init'){
+    try{
+      O=await import(m.lib); O.env.wasm.wasmPaths=m.wasm; O.env.wasm.numThreads=1;
+      sess=await O.InferenceSession.create(m.model,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+      self.postMessage({t:'ready',dev:'wasm/midas'});
+    }catch(err){ self.postMessage({t:'error',msg:String(err&&err.message||err)}); }
+  }else if(m.t==='frame'){
+    try{
+      const S=256, src=new Uint8ClampedArray(m.buf), W=m.w, H=m.h, inp=new Float32Array(3*S*S), mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225];
+      for(let y=0;y<S;y++){ const fy=Math.max(0,Math.min(H-1,(y+0.5)*H/S-0.5)), y0=Math.floor(fy), y1=Math.min(H-1,y0+1), wy=fy-y0;
+        for(let x=0;x<S;x++){ const fx=Math.max(0,Math.min(W-1,(x+0.5)*W/S-0.5)), x0=Math.floor(fx), x1=Math.min(W-1,x0+1), wx=fx-x0;
+          for(let c=0;c<3;c++){ const v=(src[(y0*W+x0)*4+c]*(1-wx)+src[(y0*W+x1)*4+c]*wx)*(1-wy)+(src[(y1*W+x0)*4+c]*(1-wx)+src[(y1*W+x1)*4+c]*wx)*wy; inp[c*S*S+y*S+x]=(v/255-mean[c])/std[c]; } } }
+      const out=await sess.run({[sess.inputNames[0]]:new O.Tensor('float32',inp,[1,3,S,S])});
+      const o=out[sess.outputNames[0]], d=o.dims, OH=d[d.length-2], OW=d[d.length-1], q=o.data, DW=m.DW, DH=m.DH, f=new Float32Array(DW*DH);
+      for(let y=0;y<DH;y++){ const y0=Math.floor(y*OH/DH), y1=Math.max(y0+1,Math.floor((y+1)*OH/DH));
+        for(let x=0;x<DW;x++){ const x0=Math.floor(x*OW/DW), x1=Math.max(x0+1,Math.floor((x+1)*OW/DW)); let t=0,n=0;
+          for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){ t+=q[j*OW+i]; n++; } f[y*DW+x]=t/n; } }
+      self.postMessage({t:'depth',data:f},[f.buffer]);
+    }catch(err){ self.postMessage({t:'error',msg:String(err&&err.message||err)}); }
+  }
+};`;
+const MIDAS_LIB='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs', MIDAS_WASM='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 let nWorker=null;
+function applySharp(){
+  const L=store.sharp|0; try{
+    vtex.anisotropy=L?Math.min(renderer.capabilities.getMaxAnisotropy(),L>1?8:4):1;
+    const mip=L>1; if(vtex.generateMipmaps!==mip){ vtex.generateMipmaps=mip; vtex.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter; vtex.needsUpdate=true; }
+  }catch(e){}
+}
+function setSharp(l){ store.sharp=l; localStorage.setItem('sharp',l); applySharp(); }
+function setNModel(k){ store.nModel=k; localStorage.setItem('nModel',k); nStatus='off'; nHave=false; nCutWait=true; nSz=0; nBusy=false; nBad=0; nMs=0; if(nWorker){ nWorker.terminate(); nWorker=null; } if(MODES[store.mode].q===2) loadNeural(); }
 function loadNeural(){
   if(nStatus==='loading'||nStatus==='ready') return;
-  nStatus='loading'; nErr=''; hudShow('IA : chargement du modèle…','Première fois : télécharge ~30 Mo, patiente',8000); if(ui.open) drawPanel();
+  nStatus='loading'; nErr=''; hudShow('IA : chargement du modèle…','Première fois : télécharge '+(store.nModel==='midas'?'~66':'~30')+' Mo, patiente',8000); if(ui.open) drawPanel();
   try{
     if(nWorker){ nWorker.terminate(); nWorker=null; }
-    nWorker=new Worker(URL.createObjectURL(new Blob([NEURAL_WORKER],{type:'text/javascript'})),{type:'module'});
+    const mid=store.nModel==='midas'; nWorker=new Worker(URL.createObjectURL(new Blob([mid?MIDAS_WORKER:NEURAL_WORKER],{type:'text/javascript'})),{type:'module'});
     const w=nWorker;
     w.onerror=e=>{ nStatus='error'; nErr=String(e.message||'worker'); nBusy=false; hudShow('IA indisponible',clip(nErr,60),8000); if(ui.open) drawPanel(); };
     w.onmessage=e=>{
@@ -1973,6 +2009,7 @@ function loadNeural(){
       else if(m.t==='depth') neuralDone(m.data);
     };
     const gpu=navigator.gpu&&store.nDev!=='cpu';
+    if(mid){ w.postMessage({t:'init',lib:MIDAS_LIB,wasm:MIDAS_WASM,model:new URL('models/midas-small.onnx',location.href).href}); return; }
     w.postMessage({t:'init',lib:NEURAL_LIB,model:'onnx-community/depth-anything-v2-small',tries:gpu?[['webgpu','fp16'],['webgpu','fp32'],['wasm','q8']]:[['wasm','q8']]});
   }catch(e){ nStatus='error'; nErr=String(e&&e.message||e); hudShow('IA indisponible',clip(nErr,60),8000); }
 }
@@ -2201,7 +2238,7 @@ function drawPanel(){
     ui.nav=[B.map(b=>b[0]),['tune','alg','t2d']].concat(TUNE.map(t=>['t-'+t[0],'t+'+t[0]]),[['treset','tpre','tswap']]); ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
     panelTex.needsUpdate=true; return;
   }
-  if(MODES[store.mode].q===2){ const o={id:'iadev',x:PW-250,y:PH-62,w:222,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover==='iadev'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText('IA : '+(store.nDev==='cpu'?'processeur':'GPU auto')+' ⇄',o.x+o.w/2,o.y+o.h/2); x.textAlign='left'; }
+  if(MODES[store.mode].q===2){ { const o={id:'iamod',x:PW-490,y:PH-62,w:232,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover==='iamod'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText(store.nModel==='midas'?'Modèle : léger':'Modèle : précis',o.x+o.w/2,o.y+o.h/2); } const o={id:'iadev',x:PW-250,y:PH-62,w:222,h:36}; ui.btns.push(o); rr(x,o.x,o.y,o.w,o.h,10,ui.hover==='iadev'?'#3b6cff':'#151b2b'); x.fillStyle='#fff'; x.font='20px system-ui,sans-serif'; x.textAlign='center'; x.fillText('IA : '+(store.nDev==='cpu'?'processeur':'GPU auto')+' ⇄',o.x+o.w/2,o.y+o.h/2); x.textAlign='left'; }
   const items=vodCtx?(vodCtx.list||[]):view; const maxScroll=Math.max(0,items.length-PAGE); ui.scroll=clamp(ui.scroll,0,maxScroll);
   for(let r=0;r<PAGE;r++){
     const idx=ui.scroll+r, ch=items[idx]; if(!ch) break;
@@ -2490,8 +2527,12 @@ function lobDraw(){
     av.slice(0,12).forEach(([k,n],i)=>{ const bw=(cw-20)/2, bx=cx+(i%2)*(bw+20), by=236+Math.floor(i/2)*92; bt('ct:'+k,(ctrySel.includes(k)?'✓  ':'')+(CTN[k]||k)+'  ('+n+')',bx,by,bw,80,{on:ctrySel.includes(k),fs:28,left:true}); });
     if(!av.length){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText('Aucun pays reconnu dans les noms de catégories.',cx,260); }
   }else if(L.tab==='env'){
-    head('Ambiance','Le décor autour de l\'écran, aussi pendant la lecture');
-    ENVS.forEach((e,i)=>{ const bw=(cw-24)/2, bx=cx+(i%2)*(bw+24), by=150+Math.floor(i/2)*290; const b={id:'env:'+e[0],x:bx,y:by,w:bw,h:260}; L.btns.push(b); rr(x,bx,by,bw,260,26,store.env===e[0]?'#2b4fd6':(L.hover===b.id?'#3b6cff':'#161c2c')); x.fillStyle='#fff'; x.font='88px system-ui,sans-serif'; x.fillText(e[1],bx+34,by+96); x.font='700 38px system-ui,sans-serif'; x.fillText(e[2],bx+34,by+190); if(store.env===e[0]){ x.fillStyle='#a8c0ff'; x.font='24px system-ui,sans-serif'; x.fillText('✓ Actuel',bx+34,by+230); } });
+    head('Ambiance et image','Décor autour de l\'écran · netteté · modèle d\'IA');
+    ENVS.forEach((e,i)=>{ const bw=(cw-24)/2, bx=cx+(i%2)*(bw+24), by=140+Math.floor(i/2)*218; const b={id:'env:'+e[0],x:bx,y:by,w:bw,h:200}; L.btns.push(b); rr(x,bx,by,bw,200,26,store.env===e[0]?'#2b4fd6':(L.hover===b.id?'#3b6cff':'#161c2c')); x.fillStyle='#fff'; x.font='64px system-ui,sans-serif'; x.fillText(e[1],bx+30,by+72); x.font='700 34px system-ui,sans-serif'; x.fillText(e[2],bx+30,by+142); if(store.env===e[0]){ x.fillStyle='#a8c0ff'; x.font='22px system-ui,sans-serif'; x.fillText('✓ Actuel',bx+30,by+176); } });
+    x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Netteté (appliquée à la prochaine entrée en VR) — plus net = plus de charge',cx,600);
+    [['Standard',0],['Haute',1],['Maximale',2]].forEach((o,i)=>{ const bw=(cw-40)/3; bt('sh:'+o[1],o[0],cx+i*(bw+20),620,bw,70,{on:store.sharp===o[1],fs:28}); });
+    x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Modèle d\'IA (modes « C IA ») — « Léger » : plus rapide, relief moins fin',cx,740);
+    [['Précis (Depth Anything)','da'],['Léger (MiDaS)','midas']].forEach((o,i)=>{ const bw=(cw-20)/2; bt('md:'+o[1],o[0],cx+i*(bw+20),760,bw,70,{on:store.nModel===o[1],fs:26}); });
   }
   lobTex.needsUpdate=true;
 }
@@ -2518,6 +2559,8 @@ function lobAct(id){
   else if(id.startsWith('ow:')){ lobbyToggle(false); playOwn(+id.slice(3)); return; }
   else if(id.startsWith('rs:')){ const e=L.resume[+id.slice(3)]; if(e){ lobbyToggle(false); resumeEntry(e); return; } }
   else if(id.startsWith('env:')) setEnv(id.slice(4));
+  else if(id.startsWith('sh:')) setSharp(+id.slice(3));
+  else if(id.startsWith('md:')) setNModel(id.slice(3));
   else if(id.startsWith('ct:')){ const k=id.slice(3); ctrySel=k==='ALL'?[]:(ctrySel.includes(k)?ctrySel.filter(v=>v!==k):[...ctrySel,k]); try{ localStorage.setItem('ctry',JSON.stringify(ctrySel)); }catch(e){} hc=null; }
   lobDraw();
 }
@@ -2588,6 +2631,7 @@ function act(id){
   else if(id[0]==='t'&&(id[1]==='-'||id[1]==='+')){ const t=TUNE.find(q=>q[0]===id.slice(2)); if(t){ tune[t[0]]=Math.round(Math.max(t[2],Math.min(t[3],tune[t[0]]+(id[1]==='+'?1:-1)*t[4]))*100)/100; saveTune(); drawPanel(); } }
   else if(id==='alg'){ const f=famOf(store.mode); setMode(f<0?FAM[1][1]:FAM[(f+1)%FAM.length][FAM[f].indexOf(store.mode)]); }
   else if(id==='d3'){ const f=Math.max(0,famOf(store.mode)); const cyc=MODES[store.mode].g==='curve'?['curved',FAM[f][3]]:[...new Set(['flat',FAM[f][0],FAM[f][1],FAM[f][2],FAM[f][4]])]; const i=cyc.indexOf(store.mode); setMode(cyc[(i+1)%cyc.length]); }
+  else if(id==='iamod'){ setNModel(store.nModel==='midas'?'da':'midas'); drawPanel(); }
   else if(id==='iadev'){ store.nDev=store.nDev==='cpu'?'auto':'cpu'; localStorage.setItem('nDev',store.nDev); nStatus='off'; nHave=false; nCutWait=true; nSz=0; loadNeural(); }
   else if(id==='bk') seekBy(-10);
   else if(id==='fw') seekBy(10);
@@ -2680,6 +2724,7 @@ async function toggleVR(){
     let mode='immersive-vr';
     if(store.pt){ let ok=false; try{ ok=await navigator.xr.isSessionSupported('immersive-ar'); }catch(e){} if(ok) mode='immersive-ar'; else showMsg('Fond réel (passthrough) non disponible dans ce navigateur : VR classique.'); }
     xrAR=mode==='immersive-ar'; scene.background=xrAR?null:new THREE.Color(0x05060a); gridObj.visible=!xrAR; group.visible=true; lob.visible=false; lobPaused=false; buildEnv(true); renderer.setClearAlpha(xrAR?0:1);
+    applySharp(); try{ renderer.xr.setFramebufferScaleFactor([1,1.25,1.5][store.sharp]||1); }catch(e){}
     const s=await navigator.xr.requestSession(mode,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
     xrSession=s;
     s.addEventListener('end',()=>{ xrSession=null; renderer.setAnimationLoop(null); ui.open=false; panel.visible=false; $('#btnVR').textContent='🥽 Entrer en VR'; if(restartVR){ restartVR=false; setTimeout(()=>toggleVR(),400); } });
@@ -2713,7 +2758,7 @@ if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Andro
   const b=$('#btnVR'); b.disabled=false; b.textContent='🥽 VR (navigateur)'; b.title='Ouvre le lecteur dans le navigateur du casque pour la VR';
   $('#btnVRHome').hidden=false;
   b.onclick=()=>{ /* transmet profils + compte au navigateur (dans l'adresse locale, après le #) */
-    const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^(profiles|xt|ui|engine|pt|mode|nDev|tune|tunePresets|env|last)$|^p:/.test(k)) o[k]=localStorage.getItem(k); }
+    const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^(profiles|xt|ui|engine|pt|mode|nDev|nModel|sharp|tune|tunePresets|env|last)$|^p:/.test(k)) o[k]=localStorage.getItem(k); }
     let d=''; try{ d=btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_'); }catch(e){}
     window.IPTVAndroid.openVR(d);
   };
