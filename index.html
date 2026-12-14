@@ -185,6 +185,7 @@ button.lnk{background:none;border:0;color:#7aa2ff;padding:4px 8px}
 .hero .btns,.dbtn{display:flex;gap:10px;flex-wrap:wrap}
 .hero.empty{min-height:42vh;align-items:center}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:16px 4vw}
+.ctbar{display:flex;gap:8px;overflow-x:auto;padding:10px 4vw 4px;scrollbar-width:none}.ctbar::-webkit-scrollbar{display:none}.ctbar button{white-space:nowrap;border-radius:999px;padding:6px 14px;flex:none}.ctbar.wrap{flex-wrap:wrap;overflow:visible;padding:8px 6px}
 .tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px 18px;border-radius:14px;border:1px solid #232b44;min-height:104px;text-align:left;font-size:clamp(13px,1.5vw,19px);transition:transform .15s}
 .tile:hover,.tile:focus-visible{transform:scale(1.03)}
 .tile .ic{font-size:2em;line-height:1.1}
@@ -429,7 +430,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.28.0', APP_BUILD='2026-12-14 23:30';
+const APP_VERSION='1.29.0', APP_BUILD='2026-12-14 23:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -510,7 +511,7 @@ function setGroups(){
   chMap=new Map(channels.map(c=>[c.url,c]));
 }
 function orderedKeys(){
-  const names=[...catCnt.keys()].sort((a,b)=>a.localeCompare(b));
+  const names=[...catCnt.keys()].filter(n=>ctryOk(n)).sort((a,b)=>a.localeCompare(b));
   const all=[...folders.map(f=>'f:'+f.id),...names.map(n=>'c:'+n)];
   const idx=new Map(catOrder.map((k,i)=>[k,i]));
   return all.map((k,i)=>[k,idx.has(k)?idx.get(k):1e6+i]).sort((a,b)=>(b[0][0]==='f')-(a[0][0]==='f')||a[1]-b[1]).map(x=>x[0]);
@@ -535,7 +536,7 @@ function renderCats(){
   if(fctx&&folders.some(x=>x.id===fctx)){ renderFolderScreen(); return; }
   const q=$('#search').value.trim().toLowerCase(), box=$('#cats'), sk=selKey();
   const favN=channels.reduce((n,c)=>n+(favs.has(c.url)?1:0),0);
-  let h=q?'':`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
+  let h=q?'':ctryBar(true)+`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
   let shown=0;
   for(const k of orderedKeys()){
     const isF=k.startsWith('f:'); let name,n;
@@ -1446,8 +1447,8 @@ const ctryOf0=cat=>{ const ws=String(cat||'').normalize('NFD').replace(/[\u0300-
 let ctrySel=[]; try{ ctrySel=JSON.parse(localStorage.getItem('ctry')||'[]')||[]; }catch(e){}
 const ctryOk=cat=>!ctrySel.length||ctrySel.includes(ctryOf(cat));
 let ctryAvK='',ctryAvV=null;
-function ctryAvail(){ const kk=mv.length+'|'+sv.length; if(kk===ctryAvK&&ctryAvV) return ctryAvV; ctryAvK=kk; return ctryAvV=ctryAvail0(); }
-function ctryAvail0(){ const m=new Map(); for(const i of [...mv,...sv]){ const k=ctryOf(i.cat); if(k) m.set(k,(m.get(k)||0)+1); } return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
+function ctryAvail(){ const kk=mv.length+'|'+sv.length+'|'+channels.length; if(kk===ctryAvK&&ctryAvV) return ctryAvV; ctryAvK=kk; return ctryAvV=ctryAvail0(); }
+function ctryAvail0(){ const m=new Map(); for(const i of [...mv,...sv]){ const k=ctryOf(i.cat); if(k) m.set(k,(m.get(k)||0)+1); } for(const [g,n] of catCnt){ const k=ctryOf(g); if(k&&!m.has(k)) m.set(k,1); } return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
 function ctryDlg(){
   let d=$('#cdlg'); if(!d){ d=document.createElement('dialog'); d.id='cdlg'; document.body.appendChild(d); }
   const av=ctryAvail();
@@ -1469,6 +1470,20 @@ function trkDlg(){
   d.querySelector('#tOk').onclick=()=>d.close(); d.showModal();
 }
 document.addEventListener('click',e=>{ if(e.target.closest('#ctryBtn')) ctryDlg(); if(e.target.closest('#btnTrk')) trkDlg(); });
+/* pastilles pays (accueil, films, séries, TV en direct) */
+function ctryBar(wrap){
+  const av=ctryAvail(); if(!av.length) return '';
+  return `<div class="ctbar${wrap?' wrap':''}"><button data-ct="ALL" class="${ctrySel.length?'':'primary'}">🌍 Tous</button>${av.slice(0,14).map(([k])=>`<button data-ct="${k}" class="${ctrySel.includes(k)?'primary':''}">${esc(CTN[k]||k)}</button>`).join('')}</div>`;
+}
+function ctryToggle(k){
+  ctrySel=k==='ALL'?[]:(ctrySel.includes(k)?ctrySel.filter(v=>v!==k):[...ctrySel,k]);
+  try{ localStorage.setItem('ctry',JSON.stringify(ctrySel)); }catch(e){}
+  hc=null; sortCache={}; catLK=''; catLV=null;
+  if(curView==='home') renderPage('home');
+  else if(curView==='movies'||curView==='series'){ const y=$('#page').scrollTop; renderBrowse(curView,{}); $('#page').scrollTop=y; }
+  else if(curView==='live'&&side==='cats'){ renderCats(); }
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-ct]'); if(b){ e.preventDefault(); ctryToggle(b.dataset.ct); } });
 function homeData(){
   if(hc) return hc;
   const by=(items)=>{ const m=new Map(); for(const i of items){ let a=m.get(i.cat); if(!a) m.set(i.cat,a=[]); if(a.length<24) a.push(i); } return [...m.entries()].filter(([,a])=>a.length>=6).sort((x,y)=>y[1].length-x[1].length).slice(0,4); };
@@ -1489,7 +1504,7 @@ function homeHtml(){
     hero=`<div class="hero"><div class="bg" style="background-image:url('${esc(imgSrc(it.icon))}')"></div><img class="poster" alt="" referrerpolicy="no-referrer" src="${esc(imgSrc(it.icon))}" onerror="this.remove()"><div class="txt"><div class="tag">${t==='m'?'Film':'Série'}${it.year?' · '+esc(it.year):''} · ${esc(it.cat)}</div><h2>${esc(it.name)}</h2><p id="heroPlot">${esc(it.plot||'')}</p><div class="btns"><button class="primary" data-key="${heroKey}">▶ Découvrir</button></div></div></div>`;
   }else{ heroKey=''; hero=`<div class="hero empty"><div class="bg"></div><div class="txt"><h2>Bonjour ${esc(profile.name)}</h2><p>Que veux-tu regarder ?</p></div></div>`; }
   const tiles=`${ownTile}<div class="tiles"><button class="tile t-live" data-go="live"><span class="ic">📺</span><b>TV en direct</b><small>${channels.length.toLocaleString('fr-FR')} chaînes</small></button><button class="tile t-mov" data-go="movies"><span class="ic">🎬</span><b>Films</b><small>${mv.length.toLocaleString('fr-FR')} titres</small></button><button class="tile t-ser" data-go="series"><span class="ic">📚</span><b>Séries</b><small>${sv.length.toLocaleString('fr-FR')} séries</small></button></div>`;
-  let h=hero+tiles+`<div style="padding:0 16px 6px"><button class="lnk" id="ctryBtn">🌍 Pays à l'accueil : ${ctrySel.length?ctrySel.map(k=>esc(CTN[k]||k)).join(', '):'tous'} ›</button></div>`;
+  let h=ctryBar()+hero+tiles;
   h+=rowH('Continuer la lecture',contItems().map(cardH).join(''));
   h+=rowH('Ma liste',[...mylist].map(k=>{ const it=(k[0]==='m'?movById:serById).get(k.slice(2)); return it?cardM(it,k[0]):''; }).join(''));
   let fc='',n=0; channels.forEach((c,i)=>{ if(n<30&&favs.has(c.url)){ fc+=cardC(c,i); n++; } });
@@ -1527,13 +1542,13 @@ function renderPage(v,a){
 let bs={t:'movies',cat:'',q:'',sort:'recent',n:60}, bres=[];
 function renderBrowse(t,a){
   const items=t==='movies'?mv:sv; bs={t,cat:a.cat||'',q:a.q||'',sort:a.sort||'recent',n:60};
-  const cats=catsOf(items);
-  $('#page').innerHTML=`<div class="bhead"><h2>${t==='movies'?'Films':'Séries'}</h2><select id="bcat" title="Catégorie"><option value="">Toutes les catégories (${cats.length})</option>${cats.map(c=>`<option${c===bs.cat?' selected':''}>${esc(c)}</option>`).join('')}</select><input id="bq" type="search" placeholder="Filtrer par titre…" value="${esc(bs.q)}"><select id="bsort" title="Tri"><option value="recent">Récents</option><option value="az">A → Z</option><option value="rating">Mieux notés</option></select></div><div id="bgrid" class="grid"></div><div class="more"><button id="bmore">Afficher plus</button></div>`;
+  const cats=catsOf(items.filter(i=>ctryOk(i.cat)));
+  $('#page').innerHTML=ctryBar()+`<div class="bhead"><h2>${t==='movies'?'Films':'Séries'}</h2><select id="bcat" title="Catégorie"><option value="">Toutes les catégories (${cats.length})</option>${cats.map(c=>`<option${c===bs.cat?' selected':''}>${esc(c)}</option>`).join('')}</select><input id="bq" type="search" placeholder="Filtrer par titre…" value="${esc(bs.q)}"><select id="bsort" title="Tri"><option value="recent">Récents</option><option value="az">A → Z</option><option value="rating">Mieux notés</option></select></div><div id="bgrid" class="grid"></div><div class="more"><button id="bmore">Afficher plus</button></div>`;
   $('#bsort').value=bs.sort; fillGrid(); watchMore();
 }
 function fillGrid(){
   const q=bs.q.trim().toLowerCase();
-  bres=sortedOf(bs.t,bs.sort).filter(i=>(!bs.cat||i.cat===bs.cat)&&(!q||i.l.includes(q)));
+  bres=sortedOf(bs.t,bs.sort).filter(i=>(!bs.cat||i.cat===bs.cat)&&(!q||i.l.includes(q))&&(bs.cat||ctryOk(i.cat)));
   const k=bs.t==='movies'?'m':'s', g=$('#bgrid');
   g.innerHTML=bres.slice(0,bs.n).map(i=>cardM(i,k)).join('')||'<p class="note">Aucun résultat.</p>';
   $('#bmore').hidden=bres.length<=bs.n; $('#bmore').textContent='Afficher plus ('+(bres.length-bs.n)+')';
