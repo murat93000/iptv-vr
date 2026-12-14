@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>IPTV VR Player</title>
+<title>Kinovra – IPTV Player VR</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b0d12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box}
@@ -168,6 +168,8 @@ button.lnk{background:none;border:0;color:#7aa2ff;padding:4px 8px}
 #top{display:flex;align-items:center;gap:10px;padding:10px 4vw;background:#0a0b0f;border-bottom:1px solid #151a28;flex:none;padding-top:calc(10px + env(safe-area-inset-top))}
 .logo{font-weight:800;letter-spacing:1px;color:#fff;font-size:1.15em}
 .logo i{color:#3b6cff;font-style:normal}
+.logo img{height:36px;width:auto;display:block}#side h1 .brand{height:24px;width:auto;vertical-align:middle}
+#profiles .plogo{display:block;max-width:min(300px,70vw);height:auto;margin:0 auto 18px}
 #mnav{display:flex;gap:2px;overflow-x:auto}
 #mnav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:#aab3c8;white-space:nowrap}
 #mnav button.on{color:#fff;border-bottom-color:#3b6cff}
@@ -268,11 +270,11 @@ html.tv .cat{font-size:20px;min-height:64px}
 </head>
 <body>
 <div id="profiles" class="scr" hidden>
-  <div><h1 id="pTitle">Qui regarde ?</h1><div id="pgrid"></div><button id="pManage">Gérer les profils</button></div>
+  <div><img class="plogo" src="logo.webp" alt="Kinovra – IPTV Player VR"><h1 id="pTitle">Qui regarde ?</h1><div id="pgrid"></div><button id="pManage">Gérer les profils</button></div>
 </div>
 <div id="shell" class="scr" hidden>
   <header id="top">
-    <b class="logo">IPTV<i>·</i>VR</b>
+    <b class="logo"><img src="logo.webp" alt="Kinovra – IPTV Player VR" height="36"></b>
     <nav id="mnav">
       <button data-go="home">Accueil</button><button data-go="live">TV en direct</button><button data-go="movies">Films</button><button data-go="series">Séries</button><button data-go="search">🔍 Recherche</button>
     </nav>
@@ -288,7 +290,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 
 <div id="app" hidden>
   <aside id="side">
-    <header><button id="btnHome" title="Accueil (Retour)">←</button><h1>IPTV · VR <small id="ver"></small></h1><button id="btnInstall" hidden>Installer</button><button id="btnAdd" class="primary">+ Playlist</button></header>
+    <header><button id="btnHome" title="Accueil (Retour)">←</button><h1><img class="brand" src="logo.webp" alt="Kinovra" height="24"> <small id="ver"></small></h1><button id="btnInstall" hidden>Installer</button><button id="btnAdd" class="primary">+ Playlist</button></header>
     <div class="tools">
       <input id="search" type="search" placeholder="Rechercher une catégorie…" enterkeyhint="search">
       <div id="crumb"><button id="cBack" title="Retour aux catégories">← Catégories</button><b id="cName"></b><button id="cEdit" hidden title="Renommer / supprimer le dossier">✎</button></div>
@@ -430,7 +432,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.29.0', APP_BUILD='2026-12-14 23:30';
+const APP_VERSION='1.30.0', APP_BUILD='2026-12-14 23:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2916,12 +2918,14 @@ function lobCount(){ return L.tab==='live'?(L.view==='cats'?liveCats().length:L.
 let catLK='',catLV=null;
 L.catList=()=>{ const kk=L.tab+'|'+ctrySel.join()+'|'+(L.tab==='movies'?mv:sv).length+'|'+mylist.size; if(kk===catLK&&catLV) return catLV; catLK=kk; return catLV=L.catList0(); };
 L.catList0=()=>{ const arr=(L.tab==='movies'?mv:sv).filter(i=>ctryOk(i.cat)); const c=catsCount(arr); return [['★ Récents',Math.min(120,arr.length)],['Ma liste',[...mylist].filter(k=>k[0]===(L.tab==='movies'?'m':'s')).length],...c]; };
+const brandVR=new Image(), brandK=new Image(); brandVR.src='logo-vr.webp'; brandK.src='icon-192.png';
+brandVR.onload=brandK.onload=()=>{ try{ if(lob&&lob.visible&&lobCtx) lobDraw(); }catch(e){} };
 function lobDraw(){
   if(!lobCtx) return; const x=lobCtx; x.clearRect(0,0,LW,LH); rr(x,0,0,LW,LH,56,'rgba(10,12,20,.97)');
   L.btns=[]; x.textBaseline='middle'; x.textAlign='left';
   const bt=(id,lbl,bx,by,bw,bh,o={})=>{ const b={id,x:bx,y:by,w:bw,h:bh}; L.btns.push(b); rr(x,bx,by,bw,bh,o.r||16,o.on?'#2b4fd6':(L.hover===id?'#3b6cff':(o.bg||'#161c2c'))); x.fillStyle=o.col||'#fff'; x.font=(o.fs||30)+'px system-ui,sans-serif'; x.textAlign=o.left?'left':'center'; x.fillText(lbl,o.left?bx+24:bx+bw/2,by+bh/2); x.textAlign='left'; };
   // rail gauche
-  rr(x,0,0,LRAIL,LH,56,'#0b0f19'); x.fillStyle='#fff'; x.font='800 40px system-ui,sans-serif'; x.fillText('IPTV VR',32,62);
+  rr(x,0,0,LRAIL,LH,56,'#0b0f19'); if(brandK.complete&&brandK.naturalWidth) x.drawImage(brandK,22,16,66,66); x.fillStyle='#fff'; x.font='800 38px system-ui,sans-serif'; x.fillText('Kinovra',100,50);
   [['home','🏠','Accueil'],['live','📺','Direct'],['movies','🎬','Films'],['series','📚','Séries'],['own','📁','Mes fichiers'],['ctry','🌍','Pays'],['env','🎨','Ambiance'],['set','⚙️','Réglages']].forEach((t,i)=>bt('tab:'+t[0],t[1]+'  '+t[2],20,100+i*80,LRAIL-40,70,{on:L.tab===t[0],left:true,fs:27}));
   bt('lclose','✕  Fermer',20,LH-112,LRAIL-40,80,{bg:'#3a1a20',left:true,fs:28});
   const cx=LRAIL+34, cw=LW-LRAIL-68;
@@ -2934,6 +2938,7 @@ function lobDraw(){
     x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.fillText(clip(name,bw>200?22:17),bx+4,by+bh+28); };
   if(L.tab==='home'){
     head('Bonjour'+(profile&&profile.name?' '+profile.name:''),'Que veux-tu regarder ?');
+    if(brandVR.complete&&brandVR.naturalWidth) x.drawImage(brandVR,cx+cw-236,8,226,129);
     const T=[['live','📺','TV en direct',channels.length+' chaînes','#1f3f96'],['movies','🎬','Films',mv.length+' titres','#7a2a52'],['series','📚','Séries',sv.length+' séries','#2a6a52'],['own','📁','Mes fichiers','vidéos et photos','#1f7a52']];
     const tw=(cw-3*22)/4; T.forEach((t,i)=>{ const b={id:'tab:'+t[0],x:cx+i*(tw+22),y:150,w:tw,h:210}; L.btns.push(b); rr(x,b.x,b.y,b.w,b.h,24,L.hover===b.id?'#3b6cff':t[4]); x.fillStyle='#fff'; x.font='64px system-ui,sans-serif'; x.fillText(t[1],b.x+26,b.y+66); x.font='700 36px system-ui,sans-serif'; x.fillText(t[2],b.x+26,b.y+140); x.fillStyle='rgba(255,255,255,.75)'; x.font='24px system-ui,sans-serif'; x.fillText(t[3],b.x+26,b.y+180); });
     x.fillStyle='#fff'; x.font='700 34px system-ui,sans-serif'; x.fillText('Reprendre la lecture',cx,412);
