@@ -429,7 +429,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.26.0', APP_BUILD='2026-12-14 22:10';
+const APP_VERSION='1.26.1', APP_BUILD='2026-12-14 22:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1875,8 +1875,8 @@ function initThree(){
   for(let i=0;i<2;i++){
     const ct=renderer.xr.getController(i);
     ct.addEventListener('select',()=>onSelect(ct));
-    ct.addEventListener('selectstart',()=>startPanelDrag(ct));
-    ct.addEventListener('selectend',()=>endPanelDrag(ct));
+    ct.addEventListener('selectstart',()=>{ startPanelDrag(ct); tpStart(ct); });
+    ct.addEventListener('selectend',()=>{ endPanelDrag(ct); tpEndSel(ct); });
     ct.addEventListener('squeezestart',()=>startGrab(ct));
     ct.addEventListener('squeezeend',()=>endGrab(ct));
     ct.addEventListener('connected',e=>{ ct.userData.hand=e.data.handedness; ct.userData.isHand=!!e.data.hand; });
@@ -2696,8 +2696,8 @@ function buildCinema(g,P){
   const nSeat=Math.min(13,Math.max(5,Math.floor((W-3.5)/0.66))), nw=nSeat*0.66;
   const seat=(x,y,z)=>{ cinTexOn=true; envBox2(0.16,0.3,0.4,0x303030,x,y+0.15,z); envBox2(0.58,0.14,0.52,0xffe6e6,x,y+0.38,z-0.06); envBox2(0.58,0.78,0.14,0xf2d6d6,x,y+0.8,z+0.22,-0.14); envBox2(0.5,0.22,0.16,0xffeaea,x,y+1.2,z+0.27,-0.14); envBox2(0.07,0.12,0.5,0xa88c8c,x-0.31,y+0.56,z-0.02); envBox2(0.07,0.12,0.5,0xa88c8c,x+0.31,y+0.56,z-0.02); cinTexOn=false; seats.push({x,y,z}); };
   const row=(z,y)=>{ for(let i=0;i<nSeat;i++) seat(-nw/2+0.33+i*0.66,y,z); };
-  const rowsR=[];
-  for(let r=0;r<4;r++){ const z=1.9+r*1.3, y=0.2*(r+1); rowsR.push({z,y}); envBox2(nw+1.6,y,1.28,0x1d0b11,0,y/2,z+0.1); row(z,y); envBox2(0.1,0.03,0.3,0xffb347,-(nw/2+0.45),y+0.02,z-0.3); envBox2(0.1,0.03,0.3,0xffb347,nw/2+0.45,y+0.02,z-0.3); }
+  const rowsR=[]; { let yP=0, zP=0; for(let r=0;r<4;r++){ const z=1.9+r*1.3; let y=0.2; if(r>0){ const zf=zP+0.27, T=yP+1.42, al=(z-zf)/(z-zs); y=Math.max(yP+0.2,(T-bot*al)/(1-al)-1.1); y=Math.min(y,Math.max(0.2,ceil-2.6)); } rowsR.push({z,y}); yP=y; zP=z; } }
+  for(const q of rowsR){ const {z,y}=q; envBox2(nw+1.6,y,1.28,0x1d0b11,0,y/2,z+0.1); row(z,y); envBox2(0.1,0.03,0.3,0xffb347,-(nw/2+0.45),y+0.02,z-0.3); envBox2(0.1,0.03,0.3,0xffb347,nw/2+0.45,y+0.02,z-0.3); }
   for(let k=1;k<=K;k++){ const y=-0.3*k, z=z0-run*(k-1)-0.8; if(1.6+(bot-1.6)*Math.abs(z)/(-zs)>y+1.45) row(z,y); }
   const floorY=(x,z)=>{ if(Math.abs(x)<=nw/2+0.8){ for(const q of rowsR) if(z>=q.z-0.54&&z<=q.z+0.74) return q.y; } if(z<z0){ for(let k=1;k<=K;k++){ const zb=(k===K)?-1e9:z0-run*k; if(z<=z0-run*(k-1)&&z>zb) return -0.3*k; } } return 0; };
   g.userData.cin=true; g.userData.tp={seats,floorY,x0:-(W/2-0.7),x1:W/2-0.7,z0:zs+1.3,z1:rear-0.7};
@@ -2887,13 +2887,20 @@ const lobHit=ct=>{ if(!lob||!lob.visible) return null; rayFrom(ct); return ray.i
 const lobBtnAt=h=>{ const x=h.uv.x*LW, y=(1-h.uv.y)*LH; for(let i=L.btns.length-1;i>=0;i--){ const b=L.btns[i]; if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h) return b; } return null; };
 /* lasers : longueur jusqu'à la tablette / la fenêtre touchée, point d'impact, survol */
 /* --- se déplacer dans la salle : pointer un fauteuil ou le sol + gâchette (téléportation) ; la lumière baisse quand la vidéo tourne --- */
-let rig=null, tele={x:0,y:0,z:0}, tpMk=null, cinDim=1, cinDimA=-1, cinDimT=0;
+let rig=null, tpHold=null, tele={x:0,y:0,z:0}, tpMk=null, cinDim=1, cinDimA=-1, cinDimT=0;
 function tpMarker(){
   if(tpMk) return tpMk;
   const c=cinTex(128,128,(x,w,h)=>{ const g=x.createRadialGradient(64,64,0,64,64,46); g.addColorStop(0,'rgba(120,180,255,.55)'); g.addColorStop(1,'rgba(120,180,255,0)'); x.fillStyle=g; x.beginPath(); x.arc(64,64,46,0,7); x.fill(); x.strokeStyle='#cfe6ff'; x.lineWidth=7; x.beginPath(); x.arc(64,64,48,0,7); x.stroke(); }); c.wrapS=c.wrapT=THREE.ClampToEdgeWrapping;
   tpMk=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.7),new THREE.MeshBasicMaterial({map:c,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false,side:THREE.DoubleSide}));
   tpMk.rotation.x=-Math.PI/2; tpMk.renderOrder=29; tpMk.visible=false; tpMk.frustumCulled=false; scene.add(tpMk); return tpMk;
 }
+function tpStart(ct){
+  if(ct.userData.hand!=='left'||ct.userData.isHand||tpHold) return;
+  if(!envGroup||!envGroup.userData.tp||!flatScreen()||lob.visible||!xrSession||grab) return;
+  if(lobHit(ct)||sideHit(ct)||(ui.open&&panelHit(ct))) return;
+  tpHold=ct;
+}
+function tpEndSel(ct){ if(tpHold!==ct) return; const t=ct.userData.tp; tpHold=null; ct.userData.tpEnd=performance.now(); ct.userData.tp=null; if(t) teleportTo(t); }
 function tpAim(ct){
   const G=envGroup&&envGroup.userData.tp; if(!G||lob.visible||!xrSession||!flatScreen()||ct.userData.isHand||grab) return null;
   ct.updateMatrixWorld(true); const o=new THREE.Vector3().setFromMatrixPosition(ct.matrixWorld), d=new THREE.Vector3(0,0,-1).transformDirection(ct.matrixWorld);
@@ -2927,9 +2934,10 @@ function updateLasers(){
   let hv=null, lv=null, tpBest=null;
   for(const ct of ctrls){
     const hp=ui.open?panelHit(ct):null, hs=sideHit(ct), hl=lobHit(ct), line=ct.userData.line, dot=ct.userData.dot;
-    let h=null; for(const c of [hp,hs,hl]) if(c&&(!h||c.distance<h.distance)) h=c;
+    let h=null; if(tpHold!==ct) for(const c of [hp,hs,hl]) if(c&&(!h||c.distance<h.distance)) h=c;
+    line.material.color.setHex(tpHold===ct?0x7dffb0:0x7aa2ff);
     if(h){ line.scale.z=h.distance; dot.visible=true; dot.position.copy(h.point); if(h===hs){ const b=sideBtnAt(hs); if(b&&!hv) hv=b.id; } else if(h===hl){ const b=lobBtnAt(hl); if(b&&!lv) lv=b.id; } }
-    else{ const t=tpAim(ct); ct.userData.tp=t; if(t){ line.scale.z=t.t; dot.visible=false; if(!tpBest) tpBest=t; } else{ line.scale.z=3; dot.visible=false; } }
+    else{ const t=tpHold===ct?tpAim(ct):null; ct.userData.tp=t; if(t){ line.scale.z=t.t; dot.visible=false; if(!tpBest) tpBest=t; } else{ line.scale.z=3; dot.visible=false; } }
     if(h) ct.userData.tp=null;
   }
   { const mk=tpMarker(); if(tpBest){ mk.visible=true; mk.position.set(tpBest.x,tpBest.y+0.03,tpBest.z); mk.scale.setScalar((tpBest.seat?1.1:0.8)*(1+0.08*Math.sin(performance.now()/160))); } else mk.visible=false; }
@@ -2956,11 +2964,11 @@ function rayFrom(ct){ tmpM.identity().extractRotation(ct.matrixWorld); ray.ray.o
 function panelHit(ct){ if(!ui.open) return null; rayFrom(ct); return ray.intersectObject(panel,false)[0]||null; }
 function btnAt(h){ const x=h.uv.x*PW, y=(1-h.uv.y)*PH; return ui.btns.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)||null; }
 function onSelect(ct){
+  if(tpHold===ct||performance.now()-(ct.userData.tpEnd||0)<500) return;
   { const hl=lobHit(ct); if(hl){ const b=lobBtnAt(hl); if(b) lobAct(b.id); return; } }
   { const hs=sideHit(ct); if(hs){ const b=sideBtnAt(hs); if(b) sideAct(b.id); return; } }
   const h=panelHit(ct), hand=ct.userData.hand, isHand=ct.userData.isHand;
   if(h){ const b=btnAt(h); if(b){ if(b.id==='seek'){ const t=timeline(); if(t) video.currentTime=t.a+clamp((h.uv.x*PW-b.x)/b.w,0,1)*(t.b-t.a); drawPanel(); } else act(b.id); } ui.until=performance.now()+20000; return; }
-  if(!isHand&&ct.userData.tp){ teleportTo(ct.userData.tp); return; }
   if(isHand){ if(hand==='left') togglePanel(); else if(!ui.open) togglePanel(true); return; } // pincement : main gauche = ouvrir/fermer la tablette, main droite = cliquer
   if(!ui.open){ togglePanel(true); return; }
   if(hand==='left'&&ui.focusOn){ const id=focusId(); if(id&&!(ui.tune&&/^t[-+]/.test(id))) act(id); ui.until=performance.now()+20000; }
@@ -3102,7 +3110,7 @@ async function toggleVR(){
     applySharp(); try{ renderer.xr.setFramebufferScaleFactor([1,1.25,1.5][store.sharp]||1); }catch(e){}
     const s=await navigator.xr.requestSession(mode,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
     xrSession=s;
-    s.addEventListener('end',()=>{ xrSession=null; renderer.setAnimationLoop(null); smFree(); tele={x:0,y:0,z:0}; applyTele(); if(tpMk) tpMk.visible=false; lobPlaceN=-1; grab=null; ui.open=false; panel.visible=false; $('#btnVR').textContent='🥽 Entrer en VR'; if(restartVR){ restartVR=false; setTimeout(()=>toggleVR(),1000); } });
+    s.addEventListener('end',()=>{ xrSession=null; tpHold=null; renderer.setAnimationLoop(null); smFree(); tele={x:0,y:0,z:0}; applyTele(); if(tpMk) tpMk.visible=false; lobPlaceN=-1; grab=null; ui.open=false; panel.visible=false; $('#btnVR').textContent='🥽 Entrer en VR'; if(restartVR){ restartVR=false; setTimeout(()=>toggleVR(),1000); } });
     await renderer.xr.setSession(s); tele={x:0,y:0,z:0}; applyTele();
     renderer.setAnimationLoop(loop);
     $('#btnVR').textContent='Quitter la VR';
