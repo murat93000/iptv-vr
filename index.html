@@ -290,7 +290,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 
 <div id="app" hidden>
   <aside id="side">
-    <header><button id="btnHome" title="Accueil (Retour)">←</button><h1><img class="brand" src="logo.webp" alt="Kinovra" height="24"> <small id="ver"></small></h1><button id="btnInstall" hidden>Installer</button><button id="btnAdd" class="primary">+ Playlist</button></header>
+    <header><button id="btnHome" title="Accueil (Retour)">←</button><h1><img class="brand" src="logo.webp" alt="Kinovra" height="24"> <small id="ver"></small></h1><button id="btnPrem" title="Kinovra Premium">⭐ Premium</button><button id="btnInstall" hidden>Installer</button><button id="btnAdd" class="primary">+ Playlist</button></header>
     <div class="tools">
       <input id="search" type="search" placeholder="Rechercher une catégorie…" enterkeyhint="search">
       <div id="crumb"><button id="cBack" title="Retour aux catégories">← Catégories</button><b id="cName"></b><button id="cEdit" hidden title="Renommer / supprimer le dossier">✎</button></div>
@@ -418,6 +418,15 @@ html.tv .cat{font-size:20px;min-height:64px}
   <label style="display:grid;gap:4px">Nom<input id="ndName" maxlength="30" autocomplete="off" placeholder="ex. Sport favoris"></label>
   <div class="row2" style="margin-top:12px"><button id="ndDel" class="danger" hidden>Supprimer le dossier</button><span class="sp"></span><button id="ndCancel">Annuler</button><button id="ndOk" class="primary">OK</button></div>
 </dialog>
+<dialog id="premDlg">
+  <h2>⭐ Kinovra Premium</h2>
+  <p id="premSt" style="margin:0 0 6px"></p><p id="premWhy" style="margin:0 0 10px;color:#ffb454"></p>
+  <p style="margin:0 0 6px">Gratuit : lecteur 2D, playlists, profils, guide TV, 10 favoris.<br>Premium : mode VR 3D, Speed Motion, relief IA, ambiances, favoris illimités, plusieurs playlists, sous-titres externes.</p>
+  <p class="m" style="color:#8a93ab;font-size:13px;margin:0 0 10px">Kinovra est un lecteur : aucun contenu n'est fourni, tu utilises tes propres playlists.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="premCode" placeholder="Code d'activation" autocomplete="off" style="flex:1;min-width:160px"><button id="premGo" class="primary">Activer</button></div>
+  <p id="premMsg" style="min-height:1.2em;margin:0 0 8px"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button id="premBuy">Acheter Premium</button><button id="premClose">Fermer</button></div>
+</dialog>
 <dialog id="pindlg">
   <h2 id="pinTitle">Code PIN</h2>
   <div id="pinDots"></div>
@@ -432,7 +441,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.30.0', APP_BUILD='2026-12-14 23:30';
+const APP_VERSION='1.31.0', APP_BUILD='2026-12-14 23:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -698,7 +707,25 @@ $('#btnTune').onclick=()=>{ drawTList(); $('#tdlg').showModal(); };
 $('#tReset').onclick=()=>{ TUNE.forEach(t=>tune[t[0]]=t[5]); saveTune(); drawTList(); };
 $('#tClose').onclick=()=>$('#tdlg').close();
 $('#fdClose').onclick=()=>{ $('#fdlg').close(); saveFolders(); if(side==='chans'&&sel.t==='folder') applyFilter(); else if(side==='cats') renderCats(); };
+/* ---------- licence : Gratuit / Essai / Premium ---------- */
+const LIC_TRIAL_DAYS=5, LIC_FREE_FAVS=10, LIC_HASH='a19f329e6c53b4e7b7ed2e7e3e1298cfedd5b9b5940c3549cb1c21785dcc51e0';
+const LIC_FEATS={vr:'Mode VR 3D',sm:'Speed Motion',env:'Ambiances (cinéma, lac, salon…)',fav:'Favoris illimités'};
+function licGet(){ let o=null; try{ o=JSON.parse(localStorage.getItem('lic')||'null'); }catch(e){} if(!o||!o.t0){ o={t0:Date.now(),prem:!!(o&&o.prem)}; try{ localStorage.setItem('lic',JSON.stringify(o)); }catch(e){} } return o; }
+function licState(){ const o=licGet(); if(o.prem) return 'premium'; return (Date.now()-o.t0<LIC_TRIAL_DAYS*864e5)?'trial':'free'; }
+function licDaysLeft(){ const o=licGet(); return Math.max(0,Math.ceil((o.t0+LIC_TRIAL_DAYS*864e5-Date.now())/864e5)); }
+function licOk(f){ if(licState()!=='free') return true; if(f==='fav') return favs.size<LIC_FREE_FAVS; return false; }
+function licUI(){
+  const st=licState(), b=$('#btnPrem'); if(b){ b.textContent=st==='premium'?'⭐ Premium':(st==='trial'?'⭐ Essai : '+licDaysLeft()+' j':'⭐ Premium'); b.classList.toggle('primary',st!=='premium'); }
+  const d=$('#premSt'); if(d) d.textContent=st==='premium'?'Premium activé — merci !':(st==='trial'?'Essai Premium gratuit : encore '+licDaysLeft()+' jour(s).':'Version gratuite : lecture 2D, jusqu\'à '+LIC_FREE_FAVS+' favoris.');
+}
+function licWall(f){ const m=$('#premWhy'); if(m) m.textContent=f?('« '+(LIC_FEATS[f]||f)+' » fait partie de Kinovra Premium.'):''; licUI(); $('#premMsg').textContent=''; if(!$('#premDlg').open){ try{ if(renderer&&xrSession){ hudShow('Fonction Premium'); return; } }catch(e){} $('#premDlg').showModal(); } }
+async function licActivate(code){
+  code=(code||'').trim().toUpperCase(); if(!code) return false;
+  try{ const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)))].map(x=>x.toString(16).padStart(2,'0')).join(''); if(h===LIC_HASH){ const o=licGet(); o.prem=true; localStorage.setItem('lic',JSON.stringify(o)); licUI(); return true; } }catch(e){}
+  return false;
+}
 function toggleFav(url){
+  if(!favs.has(url)&&!licOk('fav')){ licWall('fav'); return; }
   favs.has(url)?favs.delete(url):favs.add(url);
   if(profile) jset(pk('favs'),[...favs]);
   sel.t==='fav'&&side==='chans'?applyFilter():renderList(); if(side==='cats') renderCats(); updateFavBtn(); if(renderer&&ui.open) drawPanel();
@@ -1982,7 +2009,7 @@ function smStep(now){
   else{ smBlendM.uniforms.a.value=smRT[0].texture; smBlendM.uniforms.b.value=smRT[1].texture; smBlendM.uniforms.w.value=w; smPass(smBlendM,smRT[2]); }
 }
 function smFree(){ try{ smRT.forEach(r=>{ if(r) r.dispose(); }); smLRT.forEach(r=>{ if(r) r.dispose(); }); if(smFlow) smFlow.dispose(); if(smFlow2) smFlow2.dispose(); }catch(e){} smRT=[null,null,null]; smLRT=[null,null]; smFlow=null; smFlow2=null; smW=0; smH=0; smReset=true; Object.keys(gRTs).forEach(k=>{ try{ gRTs[k].dispose(); }catch(e){} delete gRTs[k]; }); }
-function setSm(on){ store.sm=on|0; if(store.sm){ store.smLast=store.sm; localStorage.setItem('smLast',store.sm); } localStorage.setItem('sm',store.sm); if(on){ smAlloc(); smReset=true; } buildScreen(); }
+function setSm(on){ if(on&&!licOk('sm')){ licWall('sm'); on=0; } store.sm=on|0; if(store.sm){ store.smLast=store.sm; localStorage.setItem('smLast',store.sm); } localStorage.setItem('sm',store.sm); if(on){ smAlloc(); smReset=true; } buildScreen(); }
 let dMean=0.5, dBlk=0;
 let depthTex=null, nTex=null;
 const dCan=document.createElement('canvas'); dCan.width=DW; dCan.height=DH;
@@ -2905,7 +2932,7 @@ function buildEnv(force){
   }
   if(envAcc) envFlush(g); cinDim=g.userData.cin||g.userData.dimTo?cinDim:1; cinDimApply(cinDim);
 }
-function setEnv(k){ store.env=k; localStorage.setItem('env',k); buildEnv(true); }
+function setEnv(k){ if(!licOk('env')){ licWall('env'); return; } store.env=k; localStorage.setItem('env',k); buildEnv(true); }
 
 /* --- accueil immersif : grande fenêtre incurvée devant toi (Direct · Films · Séries · Mes fichiers · Ambiance) --- */
 const LW=1600, LH=900, LRAIL=290;
@@ -3261,6 +3288,7 @@ function loop(){
 }
 async function toggleVR(){
   if(xrSession){ xrSession.end(); return; }
+  if(!licOk('vr')){ licWall('vr'); return; }
   if(noCors){ showMsg('Ce flux n\'autorise pas le CORS : VR impossible (proxy requis).'); return; }
   try{
     initThree(); buildScreen();
@@ -3308,6 +3336,7 @@ if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Andro
 }
 
 /* ---------- démarrage ---------- */
+$('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=()=>{ $('#premMsg').textContent='L\'achat sera disponible dans la version du Meta Horizon Store.'; }; $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':'Code invalide.'; if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
 $('#ver').textContent='v'+APP_VERSION; $('#ver').title='Build '+APP_BUILD;
 console.info('IPTV VR v'+APP_VERSION+' ('+APP_BUILD+')');
 applyUI();
