@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.21.2', APP_BUILD='2026-12-14 18:00';
+const APP_VERSION='1.21.3', APP_BUILD='2026-12-14 18:20';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2296,18 +2296,18 @@ function drawPanel(){
   if(ui.tune){
     const btn=(id,lbl,bx,by,bw,bh,on)=>{ const o={id,x:bx,y:by,w:bw,h:bh}; if(id) ui.btns.push(o); rr(x,bx,by,bw,bh,12,on?'#2b4fd6':(id&&ui.hover===id?'#3b6cff':'#151b2b')); x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.textAlign='center'; x.fillText(lbl,bx+bw/2,by+bh/2); x.textAlign='left'; };
     // onglets
-    btn('tune','◀ Chaînes',28,176,170,52,false); btn('tp0','🎚 3D',206,176,110,52,!ui.tp); btn('tp1','🎞 Fluidité',324,176,170,52,ui.tp===1); btn('alg',['Méthode A','Méthode B','Méthode C IA'][Math.max(0,famOf(store.mode))]+' ⇄',502,176,250,52,false); btn('t2d',famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',760,176,236,52,false);
+    btn('tune','◀ Chaînes',28,176,170,52,false); btn('tp0','🎚 3D',206,176,110,52,!ui.tp); btn('tp1','🎞 Motion',324,176,170,52,ui.tp===1); btn('alg',['Méthode A','Méthode B','Méthode C IA'][Math.max(0,famOf(store.mode))]+' ⇄',502,176,250,52,false); btn('t2d',famOf(store.mode)>=0?'Voir en 2D':'Revenir en 3D',760,176,236,52,false);
     if(ui.tp===1){
-      x.textAlign='left'; x.fillStyle='#c8d0e4'; x.font='22px system-ui,sans-serif'; x.fillText('Fluidité : mélange des images vidéo (comme une TV « motion smoothing »)',28,262);
-      btn('smoff','Désactivée',28,282,200,52,!store.sm); btn('smon','Douce (mélange)',236,282,330,52,store.sm===1); btn('smmo','Mouvement (test)',574,282,330,52,store.sm===2);
+      x.textAlign='left'; x.fillStyle='#c8d0e4'; x.font='22px system-ui,sans-serif'; x.fillText('Speed Motion : images intermédiaires pour une vidéo plus fluide',28,262);
+      btn('smoff','Désactivée',28,282,200,52,!store.sm); btn('smon','Speed Motion',236,282,330,52,store.sm===1); btn('smmo','Speed Motion Plus',574,282,330,52,store.sm===2);
       x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.fillText('Intensité',28,366); x.fillStyle='#7aa2ff'; x.fillText(Math.round(store.smI*100)+' %',600,366);
       [['smi-','−',700],['smi+','+',830]].forEach(([id,l,bx])=>btn(id,l,bx,350,110,34,false));
-      x.fillStyle=store.sm===2?'#fff':'#5b6580'; x.fillText('Prudence (mode Mouvement)',28,412); x.fillStyle='#7aa2ff'; x.fillText(Math.round(store.smP*100)+' %',600,412);
+      x.fillStyle=store.sm===2?'#fff':'#5b6580'; x.fillText('Prudence (Speed Motion Plus)',28,412); x.fillStyle='#7aa2ff'; x.fillText(Math.round(store.smP*100)+' %',600,412);
       [['smp-','−',700],['smp+','+',830]].forEach(([id,l,bx])=>btn(id,l,bx,396,110,34,false));
       x.fillStyle='#fff'; x.fillText('Résolution du mélange',28,460); [['smr720','720p',330],['smr1080','1080p',470],['smr1440','1440p',610],['smr2160','Natif',750]].forEach(([id,l,bx])=>btn(id,l,bx,442,130,38,store.smR===+id.slice(3)));
       x.fillStyle=vidDrop>2?'#ff6b6b':'#7be28f'; x.font='24px system-ui,sans-serif'; x.fillText('Vidéo : '+(vidFps>0?vidFps.toFixed(1)+' images/s':'—')+'   ·   perdues (0,5 s) : '+vidDrop+'   ·   VR : '+Math.round(fpsV)+' fps',28,510);
       x.fillStyle='#9aa4bd'; x.font='19px system-ui,sans-serif';
-      ['Le mélange fond l\'image précédente vers la suivante : moins de saccades sur les films 24/25 i/s.','Plus l\'intensité est haute, plus c\'est fluide, mais les mouvements rapides peuvent laisser un léger fantôme.','Prudence haute = moins de déformations (retombe sur le mélange dans les zones douteuses). Baisse-la pour plus de fluidité.'].forEach((t,i)=>x.fillText(t,28,546+i*28));
+      ['Le mélange fond l\'image précédente vers la suivante : moins de saccades sur les films 24/25 i/s.','Plus l\'intensité est haute, plus c\'est fluide, mais les mouvements rapides peuvent laisser un léger fantôme.','Speed Motion = mélange doux · Plus = suit le mouvement. Prudence haute = moins de déformations, baisse-la pour plus de fluidité.'].forEach((t,i)=>x.fillText(t,28,546+i*28));
       ui.nav=[B.map(b=>b[0]),['tune','tp0','tp1','alg','t2d'],['smoff','smon','smmo'],['smi-','smi+'],['smp-','smp+'],['smr720','smr1080','smr1440','smr2160']]; ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
       panelTex.needsUpdate=true; return;
     }
