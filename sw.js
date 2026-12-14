@@ -1,5 +1,5 @@
-const C = 'iptvvr-v79';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo.webp', 'logo-vr.webp'];
+const C = 'iptvvr-v81';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'manifest-meta.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo.webp', 'logo-vr.webp'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));

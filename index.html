@@ -424,6 +424,7 @@ html.tv .cat{font-size:20px;min-height:64px}
   <p style="margin:0 0 6px">Gratuit : lecteur 2D (PC, téléphone, TV) et VR en écran plat, playlists, profils, guide TV, 10 favoris.<br>Premium : relief 3D en VR, Speed Motion, relief IA, ambiances, favoris illimités, plusieurs playlists, sous-titres externes.</p>
   <p class="m" style="color:#8a93ab;font-size:13px;margin:0 0 10px">Kinovra est un lecteur : aucun contenu n'est fourni, tu utilises tes propres playlists.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="premCode" placeholder="Code d'activation" autocomplete="off" style="flex:1;min-width:160px"><button id="premGo" class="primary">Activer</button></div>
+  <p class="m" style="font-size:12px;margin:0 0 6px"><a href="privacy.html" target="_blank" style="color:#7aa2ff">Confidentialité</a> · <a href="terms.html" target="_blank" style="color:#7aa2ff">Conditions</a></p>
   <p id="premMsg" style="min-height:1.2em;margin:0 0 8px"></p>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button id="premBuy">Acheter Premium</button><button id="premClose">Fermer</button></div>
 </dialog>
@@ -441,7 +442,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.31.1', APP_BUILD='2026-12-14 23:30';
+const APP_VERSION='1.32.0', APP_BUILD='2026-12-14 23:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -719,6 +720,21 @@ function licUI(){
   const d=$('#premSt'); if(d) d.textContent=st==='premium'?'Premium activé — merci !':(st==='trial'?'Essai Premium gratuit : encore '+licDaysLeft()+' jour(s).':'Version gratuite : VR en 2D, jusqu\'à '+LIC_FREE_FAVS+' favoris.');
 }
 function licWall(f){ const m=$('#premWhy'); if(m) m.textContent=f?('« '+(LIC_FEATS[f]||f)+' » fait partie de Kinovra Premium.'):''; licUI(); $('#premMsg').textContent=''; if(!$('#premDlg').open){ try{ if(renderer&&xrSession){ hudShow('Fonction Premium'); return; } }catch(e){} $('#premDlg').showModal(); } }
+const LIC_SKU='kinovra_premium', LIC_BILL='https://quest.meta.com/billing';
+async function licStoreSvc(){ if(!('getDigitalGoodsService' in window)) return null; try{ return await window.getDigitalGoodsService(LIC_BILL); }catch(e){ return null; } }
+async function licSync(){ // achat déjà fait sur le store ? (appli installée depuis le Meta Horizon Store)
+  try{ const sv=await licStoreSvc(); if(!sv) return; const l=await sv.listPurchases(); if(l&&l.some(x=>(x.itemId||x.sku)===LIC_SKU)){ const o=licGet(); if(!o.prem){ o.prem=true; localStorage.setItem('lic',JSON.stringify(o)); } licUI(); } }catch(e){}
+}
+async function licBuy(){
+  const m=$('#premMsg'), sv=await licStoreSvc();
+  if(!sv){ m.textContent='L\'achat est disponible dans l\'appli installée depuis le Meta Horizon Store.'; return; }
+  try{
+    try{ const d=await sv.getDetails([LIC_SKU]); if(d&&d[0]&&d[0].price) $('#premBuy').textContent='Acheter Premium · '+d[0].price.value+' '+d[0].price.currency; }catch(e){}
+    const req=new PaymentRequest([{supportedMethods:LIC_BILL,data:{sku:LIC_SKU}}],{total:{label:'Kinovra Premium',amount:{currency:'USD',value:'0'}}});
+    const r=await req.show(); try{ await r.complete('success'); }catch(e){}
+    const o=licGet(); o.prem=true; o.tok=(r.details&&r.details.purchaseToken)||''; localStorage.setItem('lic',JSON.stringify(o)); licUI(); m.textContent='Merci ! Premium activé.'; setTimeout(()=>$('#premDlg').close(),1200);
+  }catch(e){ m.textContent='Achat annulé ou impossible.'; }
+}
 async function licActivate(code){
   code=(code||'').trim().toUpperCase(); if(!code) return false;
   try{ const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)))].map(x=>x.toString(16).padStart(2,'0')).join(''); if(h===LIC_HASH){ const o=licGet(); o.prem=true; localStorage.setItem('lic',JSON.stringify(o)); licUI(); return true; } }catch(e){}
@@ -2971,6 +2987,7 @@ function lobDraw(){
     const tw=(cw-3*22)/4; T.forEach((t,i)=>{ const b={id:'tab:'+t[0],x:cx+i*(tw+22),y:150,w:tw,h:210}; L.btns.push(b); rr(x,b.x,b.y,b.w,b.h,24,L.hover===b.id?'#3b6cff':t[4]); x.fillStyle='#fff'; x.font='64px system-ui,sans-serif'; x.fillText(t[1],b.x+26,b.y+66); x.font='700 36px system-ui,sans-serif'; x.fillText(t[2],b.x+26,b.y+140); x.fillStyle='rgba(255,255,255,.75)'; x.font='24px system-ui,sans-serif'; x.fillText(t[3],b.x+26,b.y+180); });
     x.fillStyle='#fff'; x.font='700 34px system-ui,sans-serif'; x.fillText('Reprendre la lecture',cx,412);
     L.resume=contItems().slice(0,6);
+    if(!channels.length&&!mv.length&&!sv.length){ x.fillStyle='#ffb454'; x.font='28px system-ui,sans-serif'; x.fillText('Aucune playlist : appuie sur ✕ Fermer, puis « + Playlist » pour en ajouter une.',cx,470); }
     if(!L.resume.length){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText('Rien en cours : lance un film, une série ou une chaîne.',cx,520); }
     L.resume.forEach((e,i)=>poster(e.icon,e.name+(e.sub?' · '+e.sub:''),cx+i*((cw-5*18)/6+18),446,(cw-5*18)/6,270,'rs:'+i,e.d?e.t/e.d:0));
   }else if(L.tab==='live'){
@@ -3337,7 +3354,7 @@ if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Andro
 }
 
 /* ---------- démarrage ---------- */
-$('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=()=>{ $('#premMsg').textContent='L\'achat sera disponible dans la version du Meta Horizon Store.'; }; $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':'Code invalide.'; if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
+$('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=licBuy; licSync(); $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':'Code invalide.'; if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
 $('#ver').textContent='v'+APP_VERSION; $('#ver').title='Build '+APP_BUILD;
 console.info('IPTV VR v'+APP_VERSION+' ('+APP_BUILD+')');
 applyUI();
@@ -3376,6 +3393,10 @@ async function autoServer(){
   const sp=profiles.find(x=>x.id===sessionStorage.getItem('prof'));
   history.replaceState(null,'');
   if(sp) activateProfile(sp); else { go('profiles'); if(!profiles.length) openProfileDlg(null); }
+  if(params.get('meta')==='1'&&navigator.xr){ /* version Meta Horizon Store : démarre directement dans le casque (salon VR) */
+    const mp=sp||profiles.find(x=>!x.pin&&!x.kid)||profiles.find(x=>!x.pin);
+    if(mp){ if(!sp) activateProfile(mp); setTimeout(()=>{ try{ if(!xrSession) toggleVR(); }catch(e){} },700); }
+  }
   if(impLoad&&xt){ const imp=()=>loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(e=>{ loadMsg('Échec du chargement : '+(e&&e.message||e)+' — réessaie avec « + Playlist »'); setTimeout(()=>loadMsg(''),15000); });
     imp(); }
   if(xt&&meta&&meta.type==='xtream'&&Date.now()-meta.t>864e5) loadXtream(xt.host,xt.user,xt.pass,t=>loadMsg(t)).then(()=>loadMsg('')).catch(()=>loadMsg(''));
