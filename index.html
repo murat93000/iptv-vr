@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.21.1', APP_BUILD='2026-12-14 17:30';
+const APP_VERSION='1.21.2', APP_BUILD='2026-12-14 18:00';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -447,6 +447,7 @@ const store={
   nModel:localStorage.getItem('nModel')||'da',
   sm:+(localStorage.getItem('sm')||0),
   smI:+(localStorage.getItem('smI')||0.7),
+  smP:+(localStorage.getItem('smP')||0.4),
   smR:+(localStorage.getItem('smR')||1080),
   sharp:+(localStorage.getItem('sharp')||0),
   env:localStorage.getItem('env')||'cinema'
@@ -1896,27 +1897,27 @@ function smInit(){
   smBlendM=new THREE.ShaderMaterial({uniforms:{a:{value:null},b:{value:null},w:{value:1}},vertexShader:vs,fragmentShader:'uniform sampler2D a;uniform sampler2D b;uniform float w;varying vec2 vUv;void main(){gl_FragColor=vec4(mix(texture2D(a,vUv).rgb,texture2D(b,vUv).rgb,w),1.);}',depthTest:false,depthWrite:false});
   
   smLumaM=new THREE.ShaderMaterial({uniforms:{map:{value:vtex}},vertexShader:vs,fragmentShader:'uniform sampler2D map;varying vec2 vUv;void main(){float l=dot(texture2D(map,vUv).rgb,vec3(0.299,0.587,0.114));gl_FragColor=vec4(l,l,l,1.);}',depthTest:false,depthWrite:false});
-  smFlowM=new THREE.ShaderMaterial({uniforms:{cur:{value:null},prv:{value:null}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:[
-   'uniform sampler2D cur;uniform sampler2D prv;varying vec2 vUv;const vec2 ls=vec2(1.0/480.0,1.0/270.0);float C[36];',
+  smFlowM=new THREE.ShaderMaterial({uniforms:{cur:{value:null},prv:{value:null},P:{value:0.4}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:[
+   'uniform sampler2D cur;uniform sampler2D prv;uniform float P;varying vec2 vUv;const vec2 ls=vec2(1.0/480.0,1.0/270.0);float C[36];',
    'float cost(vec2 c,vec2 d){float s=0.0;for(int j=0;j<6;j++)for(int i=0;i<6;i++){vec2 o=(vec2(float(i),float(j))-2.5)*2.0;s+=abs(C[j*6+i]-texture2D(prv,(c+o-d)*ls).r);}return s/36.0;}',
    'void main(){vec2 c=vUv/ls;for(int j=0;j<6;j++)for(int i=0;i<6;i++){vec2 o=(vec2(float(i),float(j))-2.5)*2.0;C[j*6+i]=texture2D(cur,(c+o)*ls).r;}',
    'vec2 best=vec2(0.0);float s0=cost(c,best);float bs=s0*0.8;float st=12.0;',
    'for(int k=0;k<4;k++){vec2 b0=best;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){if(i==0&&j==0)continue;vec2 d=b0+vec2(float(i),float(j))*st;float sc=cost(c,d);if(sc<bs){bs=sc;best=d;}}st*=0.5;}',
    'float sad=cost(c,best);float gain=(s0-sad)/max(s0,0.02);',
-   'float conf=(1.0-smoothstep(0.02,0.07,sad))*smoothstep(0.15,0.45,gain);',
+   'float sh=mix(0.07,0.025,P);float dm=mix(26.0,9.0,P);float conf=(1.0-smoothstep(sh*0.3,sh,sad))*smoothstep(mix(0.15,0.4,P),mix(0.45,0.7,P),gain)*(1.0-smoothstep(dm*0.6,dm,length(best)));',
    'gl_FragColor=vec4(clamp(best/48.0+0.5,0.0,1.0),conf,1.0);}'].join('\n')});
-  smFiltM=new THREE.ShaderMaterial({uniforms:{fl:{value:null}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:[
-   'uniform sampler2D fl;varying vec2 vUv;const vec2 ts=vec2(1.0/160.0,1.0/90.0);vec3 N[9];',
+  smFiltM=new THREE.ShaderMaterial({uniforms:{fl:{value:null},P:{value:0.4}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:[
+   'uniform sampler2D fl;uniform float P;varying vec2 vUv;const vec2 ts=vec2(1.0/160.0,1.0/90.0);vec3 N[9];',
    'void main(){for(int j=0;j<3;j++)for(int i=0;i<3;i++){vec4 f=texture2D(fl,vUv+(vec2(float(i),float(j))-1.0)*ts);N[j*3+i]=vec3((f.xy-0.5)*48.0,f.z);}',
    'float bm=1e9;vec3 bv=N[4];for(int i=0;i<9;i++){float m=0.0;for(int j=0;j<9;j++)m+=length(N[i].xy-N[j].xy)*(0.3+N[j].z);if(m<bm){bm=m;bv=N[i];}}',
-   'float sp=0.0;for(int j=0;j<9;j++)sp+=length(bv.xy-N[j].xy);float agree=1.0-smoothstep(4.0,14.0,sp/8.0);',
+   'float sp=0.0;for(int j=0;j<9;j++)sp+=length(bv.xy-N[j].xy);float agree=1.0-smoothstep(mix(4.0,1.0,P),mix(14.0,5.0,P),sp/8.0);',
    'gl_FragColor=vec4(clamp(bv.xy/48.0+0.5,0.0,1.0),bv.z*agree,1.0);}'].join('\n')});
-  smInterpM=new THREE.ShaderMaterial({uniforms:{a:{value:null},b:{value:null},fl:{value:null},w:{value:1}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:[
-   'uniform sampler2D a;uniform sampler2D b;uniform sampler2D fl;uniform float w;varying vec2 vUv;const vec2 ls=vec2(1.0/480.0,1.0/270.0);',
+  smInterpM=new THREE.ShaderMaterial({uniforms:{a:{value:null},b:{value:null},fl:{value:null},w:{value:1},P:{value:0.4}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:[
+   'uniform sampler2D a;uniform sampler2D b;uniform sampler2D fl;uniform float w;uniform float P;varying vec2 vUv;const vec2 ls=vec2(1.0/480.0,1.0/270.0);',
    'void main(){vec4 f=texture2D(fl,vUv);vec2 vb=(f.xy-0.5)*48.0*ls;',
    'vec3 pa=texture2D(a,vUv-w*vb*f.z).rgb;vec3 pb=texture2D(b,vUv+(1.0-w)*vb*f.z).rgb;',
    'vec3 qa=texture2D(a,vUv).rgb;vec3 qb=texture2D(b,vUv).rgb;',
-   'float ok=f.z*(1.0-smoothstep(0.06,0.2,length(pa-pb)));',
+   'float th=mix(0.2,0.07,P);float ok=f.z*(1.0-smoothstep(th*0.35,th,length(pa-pb)));',
    'gl_FragColor=vec4(mix(mix(qa,qb,w),mix(pa,pb,w),ok),1.0);}'].join('\n')});
   smScene=new THREE.Scene(); smQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),smCopyM); smQuad.frustumCulled=false; smScene.add(smQuad); smCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 }
@@ -1937,12 +1938,12 @@ function smStep(now){
     if(!smReset){ const t=smRT[0]; smRT[0]=smRT[1]; smRT[1]=t; }
     smCopyM.uniforms.map.value=vtex; smPass(smCopyM,smRT[1]); if(smReset) smPass(smCopyM,smRT[0]);
     if(store.sm===2){ if(!smReset){ const t=smLRT[0]; smLRT[0]=smLRT[1]; smLRT[1]=t; } smLumaM.uniforms.map.value=vtex; smPass(smLumaM,smLRT[1]); if(smReset) smPass(smLumaM,smLRT[0]);
-      smFlowM.uniforms.cur.value=smLRT[1].texture; smFlowM.uniforms.prv.value=smLRT[0].texture; smPass(smFlowM,smFlow); smFiltM.uniforms.fl.value=smFlow.texture; smPass(smFiltM,smFlow2); }
+      smFlowM.uniforms.P.value=store.smP; smFiltM.uniforms.P.value=store.smP; smInterpM.uniforms.P.value=store.smP; smFlowM.uniforms.cur.value=smLRT[1].texture; smFlowM.uniforms.prv.value=smLRT[0].texture; smPass(smFlowM,smFlow); smFiltM.uniforms.fl.value=smFlow.texture; smPass(smFiltM,smFlow2); }
     if(smLastNew&&!smReset){ const dt=now-smLastNew; if(dt>12&&dt<200) smPer+=0.2*(dt-smPer); }
     smLastNew=now; smT=now; smNew=false; smReset=false;
   }
   const f=Math.min(1,Math.max(0,(now-smT)/smPer)), I=store.smI, w=video.paused?1:(1-I+I*f);
-  if(store.sm===2){ const u=smInterpM.uniforms; u.a.value=smRT[0].texture; u.b.value=smRT[1].texture; u.fl.value=smFlow2.texture; u.w.value=w; smPass(smInterpM,smRT[2]); }
+  if(store.sm===2){ const u=smInterpM.uniforms; u.P.value=store.smP; u.a.value=smRT[0].texture; u.b.value=smRT[1].texture; u.fl.value=smFlow2.texture; u.w.value=w; smPass(smInterpM,smRT[2]); }
   else{ smBlendM.uniforms.a.value=smRT[0].texture; smBlendM.uniforms.b.value=smRT[1].texture; smBlendM.uniforms.w.value=w; smPass(smBlendM,smRT[2]); }
 }
 function setSm(on){ store.sm=on|0; localStorage.setItem('sm',store.sm); if(on){ smAlloc(); smReset=true; } buildScreen(); }
@@ -2301,11 +2302,13 @@ function drawPanel(){
       btn('smoff','Désactivée',28,282,200,52,!store.sm); btn('smon','Douce (mélange)',236,282,330,52,store.sm===1); btn('smmo','Mouvement (test)',574,282,330,52,store.sm===2);
       x.fillStyle='#fff'; x.font='22px system-ui,sans-serif'; x.fillText('Intensité',28,366); x.fillStyle='#7aa2ff'; x.fillText(Math.round(store.smI*100)+' %',600,366);
       [['smi-','−',700],['smi+','+',830]].forEach(([id,l,bx])=>btn(id,l,bx,350,110,34,false));
-      x.fillStyle='#fff'; x.fillText('Résolution du mélange',28,412); [['smr720','720p',330],['smr1080','1080p',470],['smr1440','1440p',610],['smr2160','Natif',750]].forEach(([id,l,bx])=>btn(id,l,bx,394,130,38,store.smR===+id.slice(3)));
-      x.fillStyle=vidDrop>2?'#ff6b6b':'#7be28f'; x.font='24px system-ui,sans-serif'; x.fillText('Vidéo : '+(vidFps>0?vidFps.toFixed(1)+' images/s':'—')+'   ·   perdues (0,5 s) : '+vidDrop+'   ·   VR : '+Math.round(fpsV)+' fps',28,468);
+      x.fillStyle=store.sm===2?'#fff':'#5b6580'; x.fillText('Prudence (mode Mouvement)',28,412); x.fillStyle='#7aa2ff'; x.fillText(Math.round(store.smP*100)+' %',600,412);
+      [['smp-','−',700],['smp+','+',830]].forEach(([id,l,bx])=>btn(id,l,bx,396,110,34,false));
+      x.fillStyle='#fff'; x.fillText('Résolution du mélange',28,460); [['smr720','720p',330],['smr1080','1080p',470],['smr1440','1440p',610],['smr2160','Natif',750]].forEach(([id,l,bx])=>btn(id,l,bx,442,130,38,store.smR===+id.slice(3)));
+      x.fillStyle=vidDrop>2?'#ff6b6b':'#7be28f'; x.font='24px system-ui,sans-serif'; x.fillText('Vidéo : '+(vidFps>0?vidFps.toFixed(1)+' images/s':'—')+'   ·   perdues (0,5 s) : '+vidDrop+'   ·   VR : '+Math.round(fpsV)+' fps',28,510);
       x.fillStyle='#9aa4bd'; x.font='19px system-ui,sans-serif';
-      ['Le mélange fond l\'image précédente vers la suivante : moins de saccades sur les films 24/25 i/s.','Plus l\'intensité est haute, plus c\'est fluide, mais les mouvements rapides peuvent laisser un léger fantôme.','« Mouvement » suit les déplacements pour créer des images intermédiaires (test) : en cas d\'artefacts, reviens sur « Douce ». 1080p conseillé.'].forEach((t,i)=>x.fillText(t,28,512+i*28));
-      ui.nav=[B.map(b=>b[0]),['tune','tp0','tp1','alg','t2d'],['smoff','smon','smmo'],['smi-','smi+'],['smr720','smr1080','smr1440','smr2160']]; ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
+      ['Le mélange fond l\'image précédente vers la suivante : moins de saccades sur les films 24/25 i/s.','Plus l\'intensité est haute, plus c\'est fluide, mais les mouvements rapides peuvent laisser un léger fantôme.','Prudence haute = moins de déformations (retombe sur le mélange dans les zones douteuses). Baisse-la pour plus de fluidité.'].forEach((t,i)=>x.fillText(t,28,546+i*28));
+      ui.nav=[B.map(b=>b[0]),['tune','tp0','tp1','alg','t2d'],['smoff','smon','smmo'],['smi-','smi+'],['smp-','smp+'],['smr720','smr1080','smr1440','smr2160']]; ui.lr0=2; ui.fr=Math.min(ui.fr||0,ui.nav.length-1); ui.fc=Math.min(ui.fc||0,ui.nav[ui.fr].length-1);
       panelTex.needsUpdate=true; return;
     }
     x.textAlign='left'; const y0=246, rh=35;
@@ -2727,6 +2730,7 @@ function act(id){
   else if(id==='smon'){ setSm(1); drawPanel(); }
   else if(id==='smmo'){ setSm(2); drawPanel(); }
   else if(id==='smi-'||id==='smi+'){ store.smI=Math.round(Math.max(0.1,Math.min(1,store.smI+(id==='smi+'?0.1:-0.1)))*10)/10; localStorage.setItem('smI',store.smI); drawPanel(); }
+  else if(id==='smp-'||id==='smp+'){ store.smP=Math.round(Math.max(0,Math.min(1,store.smP+(id==='smp+'?0.1:-0.1)))*10)/10; localStorage.setItem('smP',store.smP); drawPanel(); }
   else if(id.startsWith('smr')){ store.smR=+id.slice(3); localStorage.setItem('smR',store.smR); if(store.sm){ smAlloc(); buildScreen(); } drawPanel(); }
   else if(id==='t2d'){ if(famOf(store.mode)>=0){ tPrev3=store.mode; setMode('flat'); } else setMode(tPrev3||'q3dm'); drawPanel(); }
   else if(id==='tswap'){ tune.swap=tune.swap?0:1; saveTune(); drawPanel(); hudShow(tune.swap?'Yeux inversés':'Yeux normaux'); }
