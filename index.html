@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.19.0', APP_BUILD='2026-12-13 02:00';
+const APP_VERSION='1.19.1', APP_BUILD='2026-12-14 15:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -894,7 +894,9 @@ if('mediaSession' in navigator){
 let dip=null;
 addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); dip=e; $('#btnInstall').hidden=false; });
 addEventListener('appinstalled',()=>{ $('#btnInstall').hidden=true; });
-$('#btnInstall').onclick=async()=>{ if(!dip) return; dip.prompt(); try{ await dip.userChoice; }catch(e){} dip=null; $('#btnInstall').hidden=true; };
+const isStandalone=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: minimal-ui)').matches||navigator.standalone;
+if(!isStandalone&&/OculusBrowser|Quest/i.test(navigator.userAgent)){ $('#btnInstall').hidden=false; $('#btnInstall').textContent='📲 Installer l\'appli'; }
+$('#btnInstall').onclick=async()=>{ if(!dip){ showMsg('Pour ouvrir comme une vraie appli (sans navigateur) : menu ⋯ du navigateur du casque → « Installer l\'application » / « Ajouter à l\'écran d\'accueil ». Ensuite lance « IPTV VR » depuis ta bibliothèque, onglet Applications.'); return; } dip.prompt(); try{ await dip.userChoice; }catch(e){} dip=null; $('#btnInstall').hidden=true; };
 
 /* ---------- clavier, télécommande TV, navigation spatiale ---------- */
 const FOCUSABLE='button,input,select,textarea,[tabindex="0"]';
@@ -2478,7 +2480,7 @@ function lobDraw(){
   const bt=(id,lbl,bx,by,bw,bh,o={})=>{ const b={id,x:bx,y:by,w:bw,h:bh}; L.btns.push(b); rr(x,bx,by,bw,bh,o.r||16,o.on?'#2b4fd6':(L.hover===id?'#3b6cff':(o.bg||'#161c2c'))); x.fillStyle=o.col||'#fff'; x.font=(o.fs||30)+'px system-ui,sans-serif'; x.textAlign=o.left?'left':'center'; x.fillText(lbl,o.left?bx+24:bx+bw/2,by+bh/2); x.textAlign='left'; };
   // rail gauche
   rr(x,0,0,LRAIL,LH,56,'#0b0f19'); x.fillStyle='#fff'; x.font='800 40px system-ui,sans-serif'; x.fillText('IPTV VR',32,62);
-  [['home','🏠','Accueil'],['live','📺','Direct'],['movies','🎬','Films'],['series','📚','Séries'],['own','📁','Mes fichiers'],['ctry','🌍','Pays'],['env','🎨','Ambiance']].forEach((t,i)=>bt('tab:'+t[0],t[1]+'  '+t[2],20,108+i*92,LRAIL-40,80,{on:L.tab===t[0],left:true,fs:27}));
+  [['home','🏠','Accueil'],['live','📺','Direct'],['movies','🎬','Films'],['series','📚','Séries'],['own','📁','Mes fichiers'],['ctry','🌍','Pays'],['env','🎨','Ambiance'],['set','⚙️','Réglages']].forEach((t,i)=>bt('tab:'+t[0],t[1]+'  '+t[2],20,100+i*80,LRAIL-40,70,{on:L.tab===t[0],left:true,fs:27}));
   bt('lclose','✕  Fermer',20,LH-112,LRAIL-40,80,{bg:'#3a1a20',left:true,fs:28});
   const cx=LRAIL+34, cw=LW-LRAIL-68;
   const head=(t,sub)=>{ x.fillStyle='#fff'; x.font='700 46px system-ui,sans-serif'; x.fillText(clip(t,40),cx,66); if(sub){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText(clip(sub,70),cx,112); } };
@@ -2527,12 +2529,15 @@ function lobDraw(){
     av.slice(0,12).forEach(([k,n],i)=>{ const bw=(cw-20)/2, bx=cx+(i%2)*(bw+20), by=236+Math.floor(i/2)*92; bt('ct:'+k,(ctrySel.includes(k)?'✓  ':'')+(CTN[k]||k)+'  ('+n+')',bx,by,bw,80,{on:ctrySel.includes(k),fs:28,left:true}); });
     if(!av.length){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText('Aucun pays reconnu dans les noms de catégories.',cx,260); }
   }else if(L.tab==='env'){
-    head('Ambiance et image','Décor autour de l\'écran · netteté · modèle d\'IA');
+    head('Ambiance','Décor autour de l\'écran');
     ENVS.forEach((e,i)=>{ const bw=(cw-24)/2, bx=cx+(i%2)*(bw+24), by=140+Math.floor(i/2)*218; const b={id:'env:'+e[0],x:bx,y:by,w:bw,h:200}; L.btns.push(b); rr(x,bx,by,bw,200,26,store.env===e[0]?'#2b4fd6':(L.hover===b.id?'#3b6cff':'#161c2c')); x.fillStyle='#fff'; x.font='64px system-ui,sans-serif'; x.fillText(e[1],bx+30,by+72); x.font='700 34px system-ui,sans-serif'; x.fillText(e[2],bx+30,by+142); if(store.env===e[0]){ x.fillStyle='#a8c0ff'; x.font='22px system-ui,sans-serif'; x.fillText('✓ Actuel',bx+30,by+176); } });
-    x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Netteté (appliquée à la prochaine entrée en VR) — plus net = plus de charge',cx,600);
-    [['Standard',0],['Haute',1],['Maximale',2]].forEach((o,i)=>{ const bw=(cw-40)/3; bt('sh:'+o[1],o[0],cx+i*(bw+20),620,bw,70,{on:store.sharp===o[1],fs:28}); });
-    x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Modèle d\'IA (modes « C IA ») — « Léger » : plus rapide, relief moins fin',cx,740);
-    [['Précis (Depth Anything)','da'],['Léger (MiDaS)','midas']].forEach((o,i)=>{ const bw=(cw-20)/2; bt('md:'+o[1],o[0],cx+i*(bw+20),760,bw,70,{on:store.nModel===o[1],fs:26}); });
+  }else if(L.tab==='set'){
+    head('Réglages','Image et intelligence artificielle');
+    x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Netteté (appliquée à la prochaine entrée en VR) — plus net = plus de charge',cx,190);
+    [['Standard',0],['Haute',1],['Maximale',2]].forEach((o,i)=>{ const bw=(cw-40)/3; bt('sh:'+o[1],o[0],cx+i*(bw+20),210,bw,70,{on:store.sharp===o[1],fs:28}); });
+    x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Modèle d\'IA (modes « C IA ») — « Léger » : plus rapide, relief moins fin',cx,350);
+    [['Précis (Depth Anything)','da'],['Léger (MiDaS)','midas']].forEach((o,i)=>{ const bw=(cw-20)/2; bt('md:'+o[1],o[0],cx+i*(bw+20),370,bw,70,{on:store.nModel===o[1],fs:26}); });
+    x.fillStyle='#9aa4bd'; x.font='22px system-ui,sans-serif'; x.fillText('Les réglages 3D (profondeur, relief) sont dans la tablette, au poignet.',cx,520);
   }
   lobTex.needsUpdate=true;
 }
@@ -2565,18 +2570,22 @@ function lobAct(id){
   lobDraw();
 }
 function lobPage(n){ L.page+=n; lobDraw(); }
-let lobPaused=false;
+let lobPaused=false, lobPlaceN=-1;
+function lobPlace(){
+  try{ const xc=renderer.xr.getCamera(camera); xc.updateMatrixWorld(true);
+    const head=new THREE.Vector3().setFromMatrixPosition(xc.matrixWorld), q=new THREE.Quaternion().setFromRotationMatrix(xc.matrixWorld);
+    const f=new THREE.Vector3(0,0,-1).applyQuaternion(q); f.y=0; if(f.lengthSq()<1e-4) f.set(0,0,-1); f.normalize();
+    lob.position.copy(head).addScaledVector(f,2.0); lob.position.y=Math.max(head.y,1.1)-0.05; lob.lookAt(head.x,lob.position.y,head.z);
+    return head.y>0.5;
+  }catch(e){ return false; }
+}
 function lobbyToggle(force,resume){
   const open=force===undefined?!lob.visible:force; lob.visible=open; group.visible=!open;
   if(open){ if(!video.paused&&(current||vodCtx)){ lobPaused=true; video.pause(); } }
   else{ if(lobPaused&&resume){ try{ video.play(); }catch(e){} } lobPaused=false; }
   if(open){
     if(ui.open) togglePanel(false); if(vside.visible) sideToggle(false);
-    try{ const xc=renderer.xr.getCamera(camera); xc.updateMatrixWorld(true);
-      const head=new THREE.Vector3().setFromMatrixPosition(xc.matrixWorld), q=new THREE.Quaternion().setFromRotationMatrix(xc.matrixWorld);
-      const f=new THREE.Vector3(0,0,-1).applyQuaternion(q); f.y=0; if(f.lengthSq()<1e-4) f.set(0,0,-1); f.normalize();
-      lob.position.copy(head).addScaledVector(f,2.0); lob.position.y=head.y-0.02; lob.lookAt(head);
-    }catch(e){}
+    lobPlaceN=0; lobPlace();
     L.hover=null; hud.visible=false; lobDraw();
   }
 }
@@ -2700,6 +2709,7 @@ let fpsN=0, fpsT=0, fpsV=0, fpsPan=0;
 function loop(){
   { const t=performance.now(); fpsN++; if(t-fpsT>=500){ fpsV=fpsN*1000/(t-fpsT); fpsN=0; fpsT=t; } if(ui.open&&t-fpsPan>500){ fpsPan=t; drawPanel(); } }
   pollInput(); grabMove();
+  if(lobPlaceN>=0&&lob.visible){ lobPlaceN++; const ok=lobPlace(); if((ok&&lobPlaceN>=8)||lobPlaceN>90) lobPlaceN=-1; } else if(!lob.visible) lobPlaceN=-1;
   const Mq=MODES[store.mode].q;
   if(Mq&&!lob.visible){ const now=performance.now(); updateDepth(now);
     let tex=depthTex; if(Mq===2){ if(nStatus==='ready'){ neuralStep(now); if(nHave){ if((nFr=(nFr+1)&1)===0) neuralEase(); tex=nTex; } else nW=0; } }

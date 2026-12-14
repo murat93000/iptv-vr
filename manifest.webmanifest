@@ -7,6 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
+  "prefer_related_applications": false,
+  "launch_handler": {"client_mode": "navigate-existing"},
   "orientation": "any",
   "categories": ["entertainment", "video"],
   "background_color": "#0b0d12",
