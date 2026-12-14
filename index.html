@@ -428,7 +428,7 @@ html.tv .cat{font-size:20px;min-height:64px}
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.22.0', APP_BUILD='2026-12-14 19:00';
+const APP_VERSION='1.22.1', APP_BUILD='2026-12-14 19:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1947,6 +1947,7 @@ function smStep(now){
   if(store.sm===2){ const u=smInterpM.uniforms; u.P.value=store.smP; u.a.value=smRT[0].texture; u.b.value=smRT[1].texture; u.fl.value=smFlow2.texture; u.w.value=w; smPass(smInterpM,smRT[2]); }
   else{ smBlendM.uniforms.a.value=smRT[0].texture; smBlendM.uniforms.b.value=smRT[1].texture; smBlendM.uniforms.w.value=w; smPass(smBlendM,smRT[2]); }
 }
+function smFree(){ try{ smRT.forEach(r=>{ if(r) r.dispose(); }); smLRT.forEach(r=>{ if(r) r.dispose(); }); if(smFlow) smFlow.dispose(); if(smFlow2) smFlow2.dispose(); }catch(e){} smRT=[null,null,null]; smLRT=[null,null]; smFlow=null; smFlow2=null; smW=0; smH=0; smReset=true; Object.keys(gRTs).forEach(k=>{ try{ gRTs[k].dispose(); }catch(e){} delete gRTs[k]; }); }
 function setSm(on){ store.sm=on|0; if(store.sm){ store.smLast=store.sm; localStorage.setItem('smLast',store.sm); } localStorage.setItem('sm',store.sm); if(on){ smAlloc(); smReset=true; } buildScreen(); }
 let dMean=0.5, dBlk=0;
 let depthTex=null, nTex=null;
@@ -2786,7 +2787,7 @@ function act(id){
   else if(id==='sdn'){ screenY=clamp(screenY-0.15,-3,8); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
   else if(id==='smin'){ screenH=clamp(screenH-0.3,0.6,12); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
   else if(id==='splus'){ screenH=clamp(screenH+0.3,0.6,12); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
-  else if(id==='pt'){ setPT(!store.pt); if(xrSession){ restartVR=true; xrSession.end(); } return; }
+  else if(id==='pt'){ if(performance.now()<(ui.ptLock||0)) return; ui.ptLock=performance.now()+4000; setPT(!store.pt); if(xrSession){ restartVR=true; xrSession.end(); } return; }
   else if(id==='exit'){ if(xrSession) xrSession.end(); return; }
   else if(id==='up') ui.scroll=Math.max(0,ui.scroll-PAGE);
   else if(id==='down') ui.scroll=Math.min(Math.max(0,(vodCtx?(vodCtx.list||[]):view).length-PAGE),ui.scroll+PAGE);
@@ -2876,7 +2877,7 @@ async function toggleVR(){
     applySharp(); try{ renderer.xr.setFramebufferScaleFactor([1,1.25,1.5][store.sharp]||1); }catch(e){}
     const s=await navigator.xr.requestSession(mode,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
     xrSession=s;
-    s.addEventListener('end',()=>{ xrSession=null; renderer.setAnimationLoop(null); ui.open=false; panel.visible=false; $('#btnVR').textContent='🥽 Entrer en VR'; if(restartVR){ restartVR=false; setTimeout(()=>toggleVR(),400); } });
+    s.addEventListener('end',()=>{ xrSession=null; renderer.setAnimationLoop(null); smFree(); lobPlaceN=-1; grab=null; ui.open=false; panel.visible=false; $('#btnVR').textContent='🥽 Entrer en VR'; if(restartVR){ restartVR=false; setTimeout(()=>toggleVR(),1000); } });
     await renderer.xr.setSession(s);
     renderer.setAnimationLoop(loop);
     $('#btnVR').textContent='Quitter la VR';
