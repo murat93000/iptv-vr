@@ -6,9 +6,9 @@ const QR = require('qrcode-generator');
 let isSea = false; try { isSea = require('node:sea').isSea(); } catch (e) {}
 const BASE = isSea ? path.dirname(process.execPath) : __dirname;
 const APP = path.join(BASE, 'app'), CFG = path.join(BASE, 'config.json');
-const VERSION = '1.0.2', HIDDEN = process.argv.includes('--hidden');
+const VERSION = '1.0.3', HIDDEN = process.argv.includes('--hidden');
 const PAGES = 'https://murat93000.github.io/iptv-vr/';
-const APP_FILES = ['index.html', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const APP_FILES = ['index.html', 'sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo.webp', 'logo-vr.webp'];
 
 let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch (e) {}
 const firstRun = !cfg.token;
@@ -22,7 +22,7 @@ const state = { seen: new Set(), port: 0, tunnel: '', tunnelMsg: 'démarrage…'
 const mask = u => { try { const x = new URL(u); return x.host + x.pathname.replace(/^\/(live|movie|series)\/[^/]+\/[^/]+\//, '/$1/***/***/').replace(/[?&](username|password)=[^&]*/g, '').slice(0, 70) + (x.search ? '?…' : ''); } catch (e) { return '?'; } };
 const log = m => { const l = new Date().toLocaleTimeString('fr-FR') + '  ' + m; state.log.push(l); if (state.log.length > 60) state.log.shift(); console.log(l); };
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon', '.webp': 'image/webp' };
 const isLocal = req => {
   const a = req.socket.remoteAddress || '';
   return /^(::1|127\.|::ffff:127\.)/.test(a) && !req.headers['cf-ray'] && !req.headers['x-forwarded-for'] && !req.headers['cf-connecting-ip'];
