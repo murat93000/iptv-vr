@@ -34,7 +34,8 @@ jobs:
           KS_B64: ${{ secrets.QUEST_KS_B64 }}
         run: |
           echo "$KS_B64" | base64 -d > android.keystore
-          bubblewrap build --skipPwaValidation
+          (yes | bubblewrap update --skipVersionUpgrade) || true
+          (yes | bubblewrap build --skipPwaValidation)
           ls -la
           cp app-release-signed.apk ../Kinovra-Quest.apk
       - uses: softprops/action-gh-release@v2
