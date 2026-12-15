@@ -544,7 +544,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.33.0', APP_BUILD='2026-12-15 23:30';
+const APP_VERSION='1.33.1', APP_BUILD='2026-12-15 23:55';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -822,14 +822,14 @@ function licUI(){
   const d=$('#premSt'); if(d) d.textContent=st==='premium'?'Premium activé — merci !':(st==='trial'?'Essai Premium gratuit : encore '+licDaysLeft()+' jour(s).':'Version gratuite : VR en 2D, jusqu\'à '+LIC_FREE_FAVS+' favoris.');
 }
 function licWall(f){ const m=$('#premWhy'); if(m) m.textContent=f?('« '+(LIC_FEATS[f]||f)+' » fait partie de Kinovra Premium.'):''; licUI(); $('#premMsg').textContent=''; if(!$('#premDlg').open){ try{ if(renderer&&xrSession){ hudShow('Fonction Premium'); return; } }catch(e){} $('#premDlg').showModal(); } }
-const LIC_SKU='kinovra_premium', LIC_BILL='https://quest.meta.com/billing';
+const LIC_PAY='https://buy.stripe.com/eVqeVdgd74uE3dw33b7Vm02', LIC_API='https://kinovra-licence.mkmurat3.workers.dev', LIC_SKU='kinovra_premium', LIC_BILL='https://quest.meta.com/billing';
 async function licStoreSvc(){ if(!('getDigitalGoodsService' in window)) return null; try{ return await window.getDigitalGoodsService(LIC_BILL); }catch(e){ return null; } }
 async function licSync(){ // achat déjà fait sur le store ? (appli installée depuis le Meta Horizon Store)
   try{ const sv=await licStoreSvc(); if(!sv) return; const l=await sv.listPurchases(); if(l&&l.some(x=>(x.itemId||x.sku)===LIC_SKU)){ const o=licGet(); if(!o.prem){ o.prem=true; localStorage.setItem('lic',JSON.stringify(o)); } licUI(); } }catch(e){}
 }
 async function licBuy(){
   const m=$('#premMsg'), sv=await licStoreSvc();
-  if(!sv){ m.textContent='L\'achat est disponible dans l\'appli installée depuis le Meta Horizon Store.'; return; }
+  if(!sv){ if(LIC_PAY){ m.textContent='Paiement sécurisé Stripe ouvert dans un nouvel onglet. Après paiement, tu reçois ton code à saisir ici.'; window.open(LIC_PAY,'_blank','noopener'); } else m.textContent='Achat bientôt disponible.'; return; }
   try{
     try{ const d=await sv.getDetails([LIC_SKU]); if(d&&d[0]&&d[0].price) $('#premBuy').textContent='Acheter Premium · '+d[0].price.value+' '+d[0].price.currency; }catch(e){}
     const req=new PaymentRequest([{supportedMethods:LIC_BILL,data:{sku:LIC_SKU}}],{total:{label:'Kinovra Premium',amount:{currency:'USD',value:'0'}}});
@@ -839,6 +839,15 @@ async function licBuy(){
 }
 async function licActivate(code){
   code=(code||'').trim().toUpperCase(); if(!code) return false;
+  if(/^KV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)){
+    if(!LIC_API) return false;
+    try{ let d=localStorage.getItem('devid'); if(!d){ d=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now()); localStorage.setItem('devid',d); }
+      const r=await fetch(LIC_API+'/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,dev:d})}); const j=await r.json();
+      if(j&&j.ok){ const o=licGet(); o.prem=true; o.code=code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); return true; }
+      if(j&&j.error&&$('#premMsg')) $('#premMsg').textContent='Code refusé : '+j.error+'.';
+    }catch(e){ if($('#premMsg')) $('#premMsg').textContent='Connexion impossible, réessaie.'; }
+    return false;
+  }
   try{ const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)))].map(x=>x.toString(16).padStart(2,'0')).join(''); if(h===LIC_HASH){ const o=licGet(); o.prem=true; localStorage.setItem('lic',JSON.stringify(o)); licUI(); return true; } }catch(e){}
   return false;
 }
@@ -3456,7 +3465,8 @@ if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Andro
 }
 
 /* ---------- démarrage ---------- */
-$('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=licBuy; licSync(); $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':'Code invalide.'; if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
+$('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=licBuy; licSync(); $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':($('#premMsg').textContent.startsWith('Code refus')||$('#premMsg').textContent.startsWith('Connexion')?$('#premMsg').textContent:'Code invalide.'); if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
+try{ const cq=new URLSearchParams(location.search).get('code'); if(cq){ history.replaceState(null,'',location.pathname); licActivate(cq).then(ok=>{ if(ok) toast('Premium activé ! Merci.'); else { $('#premCode').value=cq; licWall(''); } }); } }catch(e){}
 $('#ver').textContent='v'+APP_VERSION; $('#ver').title='Build '+APP_BUILD;
 console.info('IPTV VR v'+APP_VERSION+' ('+APP_BUILD+')');
 applyUI();
