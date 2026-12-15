@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kinovra – Le lecteur IPTV en réalité virtuelle</title>
+<meta name="description" content="Kinovra IPTV Player VR : ton lecteur IPTV avec cinéma virtuel, relief 3D et ambiances pour Meta Quest, PC, téléphone et TV. Tu apportes ta playlist, nous ne fournissons aucun contenu.">
+<meta property="og:title" content="Kinovra – Le lecteur IPTV en réalité virtuelle">
+<meta property="og:description" content="Cinéma virtuel, relief 3D, ambiances. Meta Quest, PC, Android, TV.">
+<meta property="og:image" content="https://kinovra.fr/site/logo.webp">
+<meta name="theme-color" content="#070913">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#070913;--card:#0f1424;--line:#1d2540;--tx:#e8ecf8;--mu:#97a2c4;--a:#3b6cff;--b:#8a5cff;--c:#19d3ff}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+.glow{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+.glow i{position:absolute;border-radius:50%;filter:blur(110px);opacity:.5}
+.glow i:nth-child(1){width:520px;height:520px;background:var(--a);left:-120px;top:-100px}
+.glow i:nth-child(2){width:460px;height:460px;background:var(--b);right:-120px;top:120px}
+.glow i:nth-child(3){width:380px;height:380px;background:var(--c);left:40%;top:520px;opacity:.22}
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);background:#070913cc;border-bottom:1px solid #ffffff10}
+.nav{display:flex;align-items:center;gap:22px;height:64px}
+.nav img{height:34px}.nav nav{margin-left:auto;display:flex;gap:22px;color:var(--mu);font-size:15px}
+.nav nav a:hover{color:#fff}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:12px;font-weight:600;border:1px solid var(--line);background:var(--card);transition:.2s}
+.btn:hover{transform:translateY(-2px);border-color:#3a4a80}
+.btn.p{background:linear-gradient(135deg,var(--a),var(--b));border:0;box-shadow:0 10px 30px #3b6cff55}
+.btn.p:hover{box-shadow:0 14px 38px #8a5cff77}
+.hero{position:relative;padding:84px 0 60px;text-align:center}
+.pill{display:inline-block;padding:6px 14px;border:1px solid var(--line);border-radius:99px;color:var(--c);font-size:13px;background:#0b1020}
+h1{font-size:clamp(34px,6.4vw,68px);line-height:1.05;margin:18px 0 16px;letter-spacing:-.02em}
+h1 em{font-style:normal;background:linear-gradient(90deg,var(--c),var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{max-width:680px;margin:0 auto 30px;color:var(--mu);font-size:clamp(16px,2.2vw,20px)}
+.cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.plat{margin-top:26px;color:var(--mu);font-size:14px;display:flex;gap:10px 22px;justify-content:center;flex-wrap:wrap}
+.shots{position:relative;margin:56px auto 0;max-width:900px;display:flex;justify-content:center;align-items:flex-end;gap:28px}
+.dev{border-radius:26px;border:1px solid #2a3560;background:#05070f;box-shadow:0 30px 80px #000a,0 0 80px #3b6cff33;overflow:hidden}
+.dev img{display:block;width:100%}
+.dev.ph{width:min(260px,34%);padding:8px;border-radius:32px;transform:translateY(10px)}
+.dev.ph img{border-radius:24px}
+.dev.wd{width:min(560px,62%);padding:8px}.dev.wd img{border-radius:18px}
+section{padding:80px 0}
+h2{font-size:clamp(28px,4.4vw,42px);margin:0 0 10px;letter-spacing:-.01em;text-align:center}
+.sub{color:var(--mu);text-align:center;max-width:640px;margin:0 auto 44px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+.f{background:linear-gradient(180deg,#121a30,#0c1122);border:1px solid var(--line);border-radius:18px;padding:24px;transition:.25s}
+.f:hover{transform:translateY(-4px);border-color:#3b4b8c}
+.f .i{font-size:30px;width:54px;height:54px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#3b6cff33,#8a5cff33);margin-bottom:14px}
+.f h3{margin:0 0 6px;font-size:18px}.f p{margin:0;color:var(--mu);font-size:15px}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.st{position:relative;padding:24px 22px 22px;border:1px dashed #2b3766;border-radius:18px}
+.st::before{counter-increment:s;content:counter(s);position:absolute;top:-16px;left:20px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:linear-gradient(135deg,var(--a),var(--b))}
+.st h3{margin:6px 0 4px;font-size:17px}.st p{margin:0;color:var(--mu);font-size:15px}
+.price{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;max-width:820px;margin:0 auto}
+.pc{border:1px solid var(--line);border-radius:22px;padding:30px;background:var(--card)}
+.pc.pr{background:linear-gradient(160deg,#1a2554,#2a1a54);border-color:#5a6cff;box-shadow:0 20px 60px #3b6cff33;position:relative}
+.pc.pr::after{content:"Recommandé";position:absolute;top:-12px;right:22px;background:linear-gradient(135deg,var(--a),var(--b));font-size:12px;font-weight:700;padding:4px 12px;border-radius:99px}
+.pc h3{margin:0;font-size:22px}.pc .pp{font-size:40px;font-weight:800;margin:8px 0 2px}.pc .pp small{font-size:15px;font-weight:400;color:var(--mu)}
+.pc ul{list-style:none;padding:0;margin:18px 0 0}.pc li{padding:6px 0 6px 26px;position:relative;color:#cfd6ee;font-size:15px}
+.pc li::before{content:"✓";position:absolute;left:0;color:var(--c);font-weight:700}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.dl a{padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--card);display:flex;flex-direction:column;gap:4px;transition:.2s}
+.dl a:hover{border-color:var(--a);transform:translateY(-3px)}
+.dl b{font-size:17px}.dl span{color:var(--mu);font-size:14px}.dl .soon{opacity:.6;pointer-events:none}
+.notice{max-width:760px;margin:0 auto;padding:22px 26px;border:1px solid #2a3560;border-radius:18px;background:#0b1020;color:var(--mu);font-size:15px;text-align:center}
+.notice b{color:#fff}
+details{max-width:760px;margin:0 auto 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px 20px}
+summary{cursor:pointer;font-weight:600}details p{color:var(--mu);margin:10px 0 0;font-size:15px}
+footer{border-top:1px solid #ffffff10;padding:36px 0;color:var(--mu);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center}
+footer img{height:28px}footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
+.rv{opacity:0;transform:translateY(24px);transition:.7s}.rv.on{opacity:1;transform:none}
+@media(max-width:700px){.nav nav a:not(.btn){display:none}.hero{padding-top:50px}.dev.wd{display:none}.dev.ph{width:70%}footer .r{margin-left:0}}
+</style></head><body>
+<header><div class="wrap nav"><a href="#"><img src="logo.webp" alt="Kinovra"></a>
+<nav><a href="#fonctions">Fonctions</a><a href="#demarrer">Démarrer</a><a href="#tarifs">Tarifs</a><a href="#telecharger">Télécharger</a><a class="btn p" href="/" style="padding:8px 16px;color:#fff">Ouvrir l'appli</a></nav></div></header>
+
+<div class="hero"><div class="glow"><i></i><i></i><i></i></div><div class="wrap">
+<span class="pill">🥽 Nouveau · version VR pour Meta Quest</span>
+<h1>Ta télé et tes films,<br>dans <em>ton cinéma virtuel</em></h1>
+<p class="lead">Kinovra est un lecteur IPTV nouvelle génération : cinéma virtuel, relief 3D, ambiances immersives. Sur casque VR, PC, téléphone et TV.</p>
+<div class="cta"><a class="btn p" href="/">▶ Lancer l'appli</a><a class="btn" href="#telecharger">⬇ Télécharger</a></div>
+<div class="plat"><span>🥽 Meta Quest</span><span>💻 PC / Mac</span><span>📱 Android</span><span>📺 Android TV</span></div>
+<div class="shots"><div class="dev ph rv"><img src="shot-home.webp" alt="Accueil de Kinovra sur téléphone"></div><div class="dev wd rv"><img src="shot-wide.webp" alt="Kinovra sur grand écran"></div></div>
+</div></div>
+
+<section id="fonctions"><div class="wrap">
+<h2>Tout pour regarder autrement</h2><p class="sub">Un seul lecteur, pensé pour le confort sur grand écran comme dans un casque.</p>
+<div class="grid">
+<div class="f rv"><div class="i">🎬</div><h3>Cinéma virtuel</h3><p>Un écran géant devant toi dans la VR. Le mode 2D plat est gratuit.</p></div>
+<div class="f rv"><div class="i">🕶️</div><h3>Relief 3D</h3><p>Transforme tes vidéos en relief, avec des réglages de profondeur simples.</p></div>
+<div class="f rv"><div class="i">🌌</div><h3>Ambiances</h3><p>Salle de cinéma, espace, nature… choisis le décor autour de l'écran.</p></div>
+<div class="f rv"><div class="i">⚡</div><h3>Speed Motion</h3><p>Fluidité accrue des mouvements pour un rendu plus vivant.</p></div>
+<div class="f rv"><div class="i">📚</div><h3>Chaînes, films, séries</h3><p>Une interface claire, classée par pays, avec recherche et favoris.</p></div>
+<div class="f rv"><div class="i">👨‍👩‍👧</div><h3>Profils</h3><p>Plusieurs profils, dont un profil enfant protégé.</p></div>
+<div class="f rv"><div class="i">📱</div><h3>Partout</h3><p>Appli web installable, APK Android, mode TV, navigateur du casque.</p></div>
+<div class="f rv"><div class="i">🔒</div><h3>Respect de la vie privée</h3><p>Tes playlists restent sur ton appareil. Aucun compte obligatoire.</p></div>
+</div></div></section>
+
+<section id="demarrer"><div class="wrap">
+<h2>Prêt en 3 minutes</h2><p class="sub">Aucune configuration compliquée.</p>
+<div class="steps">
+<div class="st rv"><h3>Ouvre Kinovra</h3><p>Dans le navigateur, depuis l'APK Android ou depuis ton casque.</p></div>
+<div class="st rv"><h3>Ajoute ta playlist</h3><p>Colle ton lien M3U ou tes identifiants Xtream fournis par ton abonnement légal.</p></div>
+<div class="st rv"><h3>Profite</h3><p>Choisis une chaîne ou un film et lance le cinéma, à plat ou en relief.</p></div>
+</div></div></section>
+
+<section id="tarifs"><div class="wrap">
+<h2>Simple et sans abonnement</h2><p class="sub">Un achat unique, à vie. Pas de pub, pas de mensualité.</p>
+<div class="price">
+<div class="pc rv"><h3>Gratuit</h3><div class="pp">0 €</div><small style="color:var(--mu)">pour toujours</small>
+<ul><li>Lecteur IPTV complet (M3U / Xtream)</li><li>Cinéma virtuel en 2D plat</li><li>Favoris, profils, recherche</li><li>PC, téléphone, TV, casque</li></ul></div>
+<div class="pc pr rv"><h3>Premium</h3><div class="pp">9,99 € <small>une seule fois</small></div><small style="color:#c9d2f5">essai gratuit de 5 jours</small>
+<ul><li>Tout le plan Gratuit</li><li>Relief 3D et réglages avancés</li><li>Ambiances immersives</li><li>Speed Motion</li><li>Mises à jour incluses</li></ul></div>
+</div></div></section>
+
+<section id="telecharger"><div class="wrap">
+<h2>Télécharger Kinovra</h2><p class="sub">Choisis ta plateforme.</p>
+<div class="dl">
+<a href="/"><b>🌐 Version web</b><span>Navigateur, PC, Mac, téléphone, installable</span></a>
+<a href="https://github.com/murat93000/iptv-vr/releases/download/apk-latest/IPTV-VR.apk"><b>🤖 Android (APK)</b><span>Téléphone et Android TV</span></a>
+<a class="soon"><b>🥽 Meta Horizon Store</b><span>Bientôt disponible</span></a>
+<a class="soon"><b>▶ Google Play · Microsoft Store</b><span>Bientôt disponible</span></a>
+</div></div></section>
+
+<section><div class="wrap"><div class="notice"><b>Important :</b> Kinovra est un <b>lecteur</b>. Nous ne fournissons, ne vendons et n'hébergeons <b>aucune chaîne, aucun film ni aucune playlist</b>. Tu dois utiliser uniquement des contenus pour lesquels tu disposes des droits ou d'un abonnement légitime.</div></div></section>
+
+<section><div class="wrap"><h2>Questions fréquentes</h2><p class="sub"></p>
+<details><summary>Kinovra fournit-il des chaînes ?</summary><p>Non. Tu ajoutes ta propre playlist M3U ou ton compte Xtream. L'application n'inclut aucun contenu.</p></details>
+<details><summary>Faut-il créer un compte ?</summary><p>Non. Tes playlists et réglages restent stockés sur ton appareil.</p></details>
+<details><summary>Le Premium est-il un abonnement ?</summary><p>Non, c'est un achat unique durable, avec 5 jours d'essai gratuit.</p></details>
+<details><summary>Quels appareils sont compatibles ?</summary><p>Meta Quest (navigateur et version Store à venir), PC, Mac, Android, Android TV et tout navigateur moderne.</p></details>
+<details><summary>Une question ?</summary><p>Écris-nous à <a href="mailto:contact@kinovra.fr" style="color:var(--c)">contact@kinovra.fr</a>.</p></details>
+</div></section>
+
+<footer><div class="wrap"><img src="logo.webp" alt="Kinovra"><span>© 2026 Kinovra · édité par SAS Arel Optic</span>
+<div class="r"><a href="/privacy.html">Confidentialité</a><a href="/terms.html">Conditions</a><a href="mailto:contact@kinovra.fr">Contact</a></div></div></footer>
+<script>
+const io=new IntersectionObserver(e=>e.forEach(x=>{if(x.isIntersecting){x.target.classList.add('on');io.unobserve(x.target)}}),{threshold:.15});
+document.querySelectorAll('.rv').forEach(e=>io.observe(e));
+</script></body></html>
