@@ -24,7 +24,7 @@ import okhttp3.OkHttpClient;
  *  Les requêtes vers /__p?url=… sont faites par l'appareil lui-même (IP de ton téléphone),
  *  donc ni CORS, ni contenu mixte, ni serveur. */
 public class MainActivity extends Activity {
-    static final String HOME = "https://kinovra.fr/";
+    static final String HOME = "https://kinovra.fr/app/";
     static final String UA = "VLC/3.0.20 LibVLC/3.0.20";
     private WebView web;
     private View customView;
