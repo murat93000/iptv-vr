@@ -266,6 +266,105 @@ html.tv .hero h2{font-size:56px}
 #fdList label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #151a24}
 html.tv .cat{font-size:20px;min-height:64px}
 .cat .mv{font-size:17px;padding:6px 8px;opacity:.6;flex:none}.cat:hover .mv,.cat .mv:hover{opacity:1}@media (pointer:coarse){.cat .mv{opacity:1}}
+
+/* ===== v1.33 : interface téléphone (menus compacts, barre de navigation en bas) ===== */
+.ni{display:none;font-style:normal}
+#mnav [data-go=search] .ni{display:inline;margin-right:4px}
+@media (max-width:700px) and (orientation:portrait){
+ html:not(.tv) #top{gap:8px;padding:6px 10px;padding-top:calc(6px + env(safe-area-inset-top))}
+ html:not(.tv) .logo{display:block}html:not(.tv) .logo img{height:26px;display:block}
+ html:not(.tv) #top button{min-height:36px;padding:4px 10px;font-size:13px}
+ html:not(.tv) #btnWho{padding:1px;min-height:0}html:not(.tv) #btnWho .av{width:32px;height:32px;font-size:19px}
+ html:not(.tv) #mnav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);gap:0;overflow:visible;background:#0a0b0fee;border-top:1px solid #1b2133;padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(8px)}
+ html:not(.tv) #mnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:54px;padding:6px 2px;font-size:11px;border:0;border-top:3px solid transparent;border-radius:0;background:none;white-space:nowrap}
+ html:not(.tv) #mnav button.on{border-top-color:#3b6cff;color:#fff}
+ html:not(.tv) #mnav .ni,html:not(.tv) #mnav [data-go=search] .ni{display:block;font-size:20px;line-height:1.1;margin:0}
+ html:not(.tv) #page{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+@media (max-width:700px){
+ html:not(.tv){--cw:104px}
+ html:not(.tv) .ctbar{gap:6px;padding:8px 10px 2px}
+ html:not(.tv) .ctbar button{min-height:30px;padding:3px 11px;font-size:13px}
+ html:not(.tv) .hero{min-height:30vh;padding-bottom:6px}
+ html:not(.tv) .hero .txt{padding:22px 12px 0}
+ html:not(.tv) .hero h2{font-size:clamp(20px,6vw,28px)}
+ html:not(.tv) .hero .tag{font-size:12px}
+ html:not(.tv) .hero p{font-size:13px;-webkit-line-clamp:2;margin-bottom:10px}
+ html:not(.tv) .hero button{min-height:36px;padding:4px 14px;font-size:14px}
+ html:not(.tv) .tiles{grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+ html:not(.tv) .tiles .t-live{grid-column:1/-1}
+ html:not(.tv) .tile{min-height:0;padding:10px 12px;flex-direction:row;align-items:center;flex-wrap:wrap;gap:2px 10px;font-size:13px}
+ html:not(.tv) .tile .ic{font-size:26px}html:not(.tv) .tile b{font-size:15px}html:not(.tv) .tile small{font-size:12px}
+ html:not(.tv) .tiles.own{padding-top:0}
+ html:not(.tv) .rw h3{margin:0 10px;font-size:15px}
+ html:not(.tv) .strip{gap:8px;padding:8px 10px 12px}
+ html:not(.tv) .card .ct{font-size:12px}
+ html:not(.tv) .grid{gap:12px 8px;padding:10px}
+ html:not(.tv) .bhead,html:not(.tv) .sbar{padding:10px 10px 2px;gap:8px}
+ html:not(.tv) .bhead h2{font-size:20px}
+ html:not(.tv) .note{padding:14px 10px}
+}
+@media (max-width:820px) and (orientation:portrait){
+ html:not(.tv) #side header{padding:6px 8px;gap:6px}
+ html:not(.tv) #side header button{min-height:34px;padding:3px 9px;font-size:12px}
+ html:not(.tv) #side .brand{height:20px}
+ html:not(.tv) #bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px}
+ html:not(.tv) #bar::-webkit-scrollbar{display:none}
+ html:not(.tv) #now{flex:none;width:100%;order:-1}
+ html:not(.tv) #bar{flex-wrap:wrap;overflow:visible}
+ html:not(.tv) #bar button,html:not(.tv) #bar select{min-height:34px;padding:3px 9px;font-size:13px}
+ html:not(.tv) #mode{flex:1 1 110px}
+ html:not(.tv) .cat{min-height:42px;padding:6px 10px;font-size:14px}
+ html:not(.tv) #count{font-size:11px}
+ html:not(.tv) .tools input,html:not(.tv) #side input{min-height:36px;font-size:14px;padding:4px 10px}
+}
+@media (max-height:520px){
+ html:not(.tv) #top{gap:8px;padding:3px 10px;padding-top:calc(3px + env(safe-area-inset-top))}
+ html:not(.tv) .logo{display:block}html:not(.tv) .logo img{height:24px;display:block}
+ html:not(.tv) #top button{min-height:32px;padding:2px 10px;font-size:13px}
+ html:not(.tv) #mnav button{min-height:32px;padding:4px 9px;font-size:13px}
+ html:not(.tv) #btnWho{padding:1px;min-height:0}html:not(.tv) #btnWho .av{width:30px;height:30px;font-size:18px}
+ html:not(.tv) .ctbar{padding:5px 10px 0}html:not(.tv) .ctbar button{min-height:28px;padding:2px 10px;font-size:12px}
+ html:not(.tv) .hero{min-height:44vh}html:not(.tv) .hero .txt{padding-top:14px}
+ html:not(.tv) .hero h2{font-size:24px}
+ html:not(.tv) .tiles{padding:8px 10px;gap:8px}html:not(.tv) .tile{min-height:0;padding:8px 12px}
+ html:not(.tv) #side header{padding:4px 8px;gap:6px}
+ html:not(.tv) #side header button{min-height:32px;padding:2px 9px;font-size:12px}
+ html:not(.tv) #side .brand{height:18px}
+ html:not(.tv) #bar button,html:not(.tv) #bar select{min-height:32px;padding:2px 9px;font-size:12px}
+ html:not(.tv) .cat{min-height:38px;padding:4px 10px;font-size:13px}
+ html:not(.tv) #side input{min-height:32px;font-size:13px}
+ html:not(.tv) #page{padding-bottom:20px}
+}
+
+@media (max-width:820px) and (orientation:portrait){
+ html:not(.tv) .hero.empty{min-height:0;padding-bottom:10px}
+ html:not(.tv) .hero.empty .txt{padding-top:12px}
+ html:not(.tv) .hero.empty p{margin:0;min-height:0}
+ html:not(.tv) .tiles.own{grid-template-columns:1fr 1fr;gap:8px}
+ html:not(.tv) .tiles.own .tile{padding:8px 10px;flex-direction:row;align-items:center;gap:8px}
+ html:not(.tv) .tiles.own .tile small{display:none}
+ html:not(.tv) .tiles.own .tile b{font-size:14px}
+ html:not(.tv) .tiles.own .tile .ic{font-size:22px}
+ html:not(.tv) .tile small{font-size:12px}
+ html:not(.tv) #newFolder{width:auto;padding:3px 10px;min-height:30px;font-size:12px}
+ html:not(.tv) #catbar{padding:0}
+ html:not(.tv) #side .tools{padding:6px 8px;gap:6px}
+ html:not(.tv) #btnVR{padding:3px 8px}
+ html:not(.tv) #side #ver{display:none}
+}
+
+@media (max-height:520px){
+ html:not(.tv) .hero,html:not(.tv) .hero.empty{min-height:0;padding-bottom:8px}
+ html:not(.tv) .hero.empty .txt{padding-top:8px}html:not(.tv) .hero.empty p{margin:0;min-height:0}
+ html:not(.tv) .hero h2{font-size:20px;margin-bottom:4px}
+ html:not(.tv) .tiles{grid-template-columns:repeat(3,1fr)}
+ html:not(.tv) .tile{flex-direction:row;align-items:center;gap:8px;padding:6px 10px;font-size:12px;min-height:0}
+ html:not(.tv) .tile .ic{font-size:22px}html:not(.tv) .tile b{font-size:14px}
+ html:not(.tv) .tiles.own .tile small{display:none}
+ html:not(.tv) .tiles.own{grid-template-columns:1fr 1fr}
+ html:not(.tv) #newFolder{width:auto;padding:2px 10px;min-height:28px}
+}
 </style>
 </head>
 <body>
@@ -276,7 +375,7 @@ html.tv .cat{font-size:20px;min-height:64px}
   <header id="top">
     <b class="logo"><img src="logo.webp" alt="Kinovra – IPTV Player VR" height="36"></b>
     <nav id="mnav">
-      <button data-go="home">Accueil</button><button data-go="live">TV en direct</button><button data-go="movies">Films</button><button data-go="series">Séries</button><button data-go="search">🔍 Recherche</button>
+      <button data-go="home"><i class="ni">🏠</i><span>Accueil</span></button><button data-go="live"><i class="ni">📺</i><span>TV en direct</span></button><button data-go="movies"><i class="ni">🎬</i><span>Films</span></button><button data-go="series"><i class="ni">📚</i><span>Séries</span></button><button data-go="search"><i class="ni">🔍</i><span>Recherche</span></button>
     </nav>
     <span class="sp"></span>
     <button id="btnVRHome" title="Lancer en VR" hidden>🥽 VR</button>
@@ -445,7 +544,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.32.2', APP_BUILD='2026-12-15 22:45';
+const APP_VERSION='1.33.0', APP_BUILD='2026-12-15 23:30';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -551,7 +650,7 @@ function renderCats(){
   if(fctx&&folders.some(x=>x.id===fctx)){ renderFolderScreen(); return; }
   const q=$('#search').value.trim().toLowerCase(), box=$('#cats'), sk=selKey();
   const favN=channels.reduce((n,c)=>n+(favs.has(c.url)?1:0),0);
-  let h=q?'':ctryBar(true)+`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
+  let h=q?'':`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
   let shown=0;
   for(const k of orderedKeys()){
     const isF=k.startsWith('f:'); let name,n;
