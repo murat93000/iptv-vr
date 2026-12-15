@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setTextZoom(100); // la mise en page est calibrée pour 100 % : on ignore la taille de police système
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
