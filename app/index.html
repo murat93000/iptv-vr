@@ -523,8 +523,9 @@ html.tv .cat{font-size:20px;min-height:64px}
   <p style="margin:0 0 6px">Gratuit : lecteur 2D (PC, téléphone, TV) et VR en écran plat, playlists, profils, guide TV, 10 favoris.<br>Premium : relief 3D en VR, Speed Motion, relief IA, ambiances, favoris illimités, plusieurs playlists, sous-titres externes.</p>
   <p class="m" style="color:#8a93ab;font-size:13px;margin:0 0 10px">Kinovra est un lecteur : aucun contenu n'est fourni, tu utilises tes propres playlists.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="premCode" placeholder="Code d'activation" autocomplete="off" style="flex:1;min-width:160px"><button id="premGo" class="primary">Activer</button></div>
-  <p class="m" style="font-size:12px;margin:0 0 6px"><a href="privacy.html" target="_blank" style="color:#7aa2ff">Confidentialité</a> · <a href="terms.html" target="_blank" style="color:#7aa2ff">Conditions</a></p>
+  <p class="m" style="font-size:12px;margin:0 0 6px"><a href="/privacy.html" target="_blank" style="color:#7aa2ff">Confidentialité</a> · <a href="/terms.html" target="_blank" style="color:#7aa2ff">Conditions</a></p>
   <p id="premMsg" style="min-height:1.2em;margin:0 0 8px"></p>
+  <div id="premDev" hidden style="margin:0 0 8px"><button id="premDevBtn">Gérer mes appareils</button><div id="premDevList" style="margin-top:8px"></div></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button id="premBuy">Acheter Premium</button><button id="premClose">Fermer</button></div>
 </dialog>
 <dialog id="pindlg">
@@ -544,7 +545,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.33.1', APP_BUILD='2026-12-15 23:55';
+const APP_VERSION='1.34.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -819,6 +820,7 @@ function licDaysLeft(){ const o=licGet(); return Math.max(0,Math.ceil((o.t0+LIC_
 function licOk(f){ if(licState()!=='free') return true; if(f==='fav') return favs.size<LIC_FREE_FAVS; return false; }
 function licUI(){
   const st=licState(), b=$('#btnPrem'); if(b){ b.textContent=st==='premium'?'⭐ Premium':(st==='trial'?'⭐ Essai : '+licDaysLeft()+' j':'⭐ Premium'); b.classList.toggle('primary',st!=='premium'); }
+  { const pd=$('#premDev'); if(pd) pd.hidden=!(licGet().code&&LIC_API); }
   const d=$('#premSt'); if(d) d.textContent=st==='premium'?'Premium activé — merci !':(st==='trial'?'Essai Premium gratuit : encore '+licDaysLeft()+' jour(s).':'Version gratuite : VR en 2D, jusqu\'à '+LIC_FREE_FAVS+' favoris.');
 }
 function licWall(f){ const m=$('#premWhy'); if(m) m.textContent=f?('« '+(LIC_FEATS[f]||f)+' » fait partie de Kinovra Premium.'):''; licUI(); $('#premMsg').textContent=''; if(!$('#premDlg').open){ try{ if(renderer&&xrSession){ hudShow('Fonction Premium'); return; } }catch(e){} $('#premDlg').showModal(); } }
@@ -837,14 +839,32 @@ async function licBuy(){
     const o=licGet(); o.prem=true; o.tok=(r.details&&r.details.purchaseToken)||''; localStorage.setItem('lic',JSON.stringify(o)); licUI(); m.textContent='Merci ! Premium activé.'; setTimeout(()=>$('#premDlg').close(),1200);
   }catch(e){ m.textContent='Achat annulé ou impossible.'; }
 }
+function licDevId(){ let d=localStorage.getItem('devid'); if(!d){ d=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now()); localStorage.setItem('devid',d); } return d; }
+function licDevName(){ const u=navigator.userAgent; return (/OculusBrowser|Quest/i.test(u)?'Meta Quest':/Android/i.test(u)?'Android':/iPhone|iPad/i.test(u)?'iPhone / iPad':/Windows/i.test(u)?'PC Windows':/Mac/i.test(u)?'Mac':/Linux/i.test(u)?'Linux':'Appareil'); }
+async function licApi(path,body){ const r=await fetch(LIC_API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); let j={}; try{ j=await r.json(); }catch(e){} j._s=r.status; return j; }
+async function licCheck(){ // à chaque lancement : le code est-il toujours valable pour cet appareil ?
+  const o=licGet(); if(!o.prem||!o.code||!LIC_API) return;
+  try{ const j=await licApi('/activate',{code:o.code,dev:licDevId(),name:licDevName()});
+    if(j&&j.ok) return;
+    if(j&&(j._s===403||j._s===404)){ o.prem=false; delete o.code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); toast(j.error==='3 appareils maximum'?'Premium retiré : ce code est déjà utilisé sur 3 appareils.':'Ce code Premium n\'est plus valable.'); }
+  }catch(e){} // hors ligne : on garde le Premium
+}
+async function licDevices(){
+  const o=licGet(), box=$('#premDevList'); if(!o.code){ box.textContent=''; return; }
+  box.textContent='Chargement…';
+  try{ const j=await licApi('/devices',{code:o.code}); if(!j.ok){ box.textContent='Impossible de lire les appareils.'; return; }
+    const me=licDevId();
+    box.innerHTML=j.devices.map(d=>'<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">'+esc(d.n)+(d.id===me?' <b>(cet appareil)</b>':'')+(d.t?' · '+new Date(d.t).toLocaleDateString('fr-FR'):'')+'</span>'+(d.id===me?'':'<button data-rel="'+esc(d.id)+'">Libérer</button>')+'</div>').join('')||'Aucun appareil.';
+    box.querySelectorAll('[data-rel]').forEach(b=>b.onclick=async()=>{ b.disabled=true; await licApi('/release',{code:o.code,id:b.dataset.rel}); licDevices(); });
+  }catch(e){ box.textContent='Connexion impossible.'; }
+}
 async function licActivate(code){
   code=(code||'').trim().toUpperCase(); if(!code) return false;
   if(/^KV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)){
     if(!LIC_API) return false;
-    try{ let d=localStorage.getItem('devid'); if(!d){ d=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now()); localStorage.setItem('devid',d); }
-      const r=await fetch(LIC_API+'/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,dev:d})}); const j=await r.json();
+    try{ const j=await licApi('/activate',{code,dev:licDevId(),name:licDevName()});
       if(j&&j.ok){ const o=licGet(); o.prem=true; o.code=code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); return true; }
-      if(j&&j.error&&$('#premMsg')) $('#premMsg').textContent='Code refusé : '+j.error+'.';
+      if(j&&j.error&&$('#premMsg')){ $('#premMsg').textContent='Code refusé : '+j.error+'.'+(j.devices?' Libère un appareil ci-dessous puis réessaie.':''); if(j.devices){ const o=licGet(); o.code=code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); licDevices(); } }
     }catch(e){ if($('#premMsg')) $('#premMsg').textContent='Connexion impossible, réessaie.'; }
     return false;
   }
@@ -3465,7 +3485,7 @@ if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Andro
 }
 
 /* ---------- démarrage ---------- */
-$('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=licBuy; licSync(); $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':($('#premMsg').textContent.startsWith('Code refus')||$('#premMsg').textContent.startsWith('Connexion')?$('#premMsg').textContent:'Code invalide.'); if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
+$('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=licBuy; licSync(); licCheck(); $('#premDevBtn').onclick=licDevices; $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':($('#premMsg').textContent.startsWith('Code refus')||$('#premMsg').textContent.startsWith('Connexion')?$('#premMsg').textContent:'Code invalide.'); if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
 try{ const cq=new URLSearchParams(location.search).get('code'); if(cq){ history.replaceState(null,'',location.pathname); licActivate(cq).then(ok=>{ if(ok) toast('Premium activé ! Merci.'); else { $('#premCode').value=cq; licWall(''); } }); } }catch(e){}
 $('#ver').textContent='v'+APP_VERSION; $('#ver').title='Build '+APP_BUILD;
 console.info('IPTV VR v'+APP_VERSION+' ('+APP_BUILD+')');
