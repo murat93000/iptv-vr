@@ -24,7 +24,7 @@ import okhttp3.OkHttpClient;
  *  Les requêtes vers /__p?url=… sont faites par l'appareil lui-même (IP de ton téléphone),
  *  donc ni CORS, ni contenu mixte, ni serveur. */
 public class MainActivity extends Activity {
-    static final String HOME = "https://murat93000.github.io/iptv-vr/";
+    static final String HOME = "https://kinovra.fr/";
     static final String UA = "VLC/3.0.20 LibVLC/3.0.20";
     private WebView web;
     private View customView;
@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String h = r.getUrl().getHost();
-                return h != null && !h.equals("murat93000.github.io");
+                return h != null && !(h.equals("kinovra.fr") || h.equals("www.kinovra.fr") || h.equals("murat93000.github.io"));
             }
         });
         chrome = new WebChromeClient() {

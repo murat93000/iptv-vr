@@ -21,7 +21,7 @@ import okhttp3.OkHttpClient;
  *  Le navigateur du casque ouvre http://127.0.0.1:PORT/ (contexte sûr → WebXR possible). */
 final class LocalServer extends Thread {
     static final int PORT = 8123;
-    static final String SITE = "https://murat93000.github.io/iptv-vr";
+    static final String SITE = "https://kinovra.fr";
     private static volatile LocalServer instance;
     private final OkHttpClient http = new OkHttpClient.Builder().followRedirects(true).followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build();
