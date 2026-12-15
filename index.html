@@ -436,13 +436,16 @@ html.tv .cat{font-size:20px;min-height:64px}
   <div class="row2" style="justify-content:center;margin-top:8px"><button id="pinCancel">Annuler</button></div>
 </dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.7/hls.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.2/dist/mpegts.js"></script>
+<script src="lib/hls.min.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="lib/mpegts.js"></script>
+<script>
+if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px;color:#fff;font:16px sans-serif;text-align:center"><h2>Kinovra</h2><p>Chargement impossible (fichiers manquants). Vérifie ta connexion puis recharge.</p><p><button onclick="(async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()})()" style="padding:12px 20px;font-size:16px">Recharger</button></p></div>';throw new Error('THREE manquant');}
+</script>
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.32.1', APP_BUILD='2026-12-15 00:30';
+const APP_VERSION='1.32.2', APP_BUILD='2026-12-15 22:45';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
