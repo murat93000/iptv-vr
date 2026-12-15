@@ -1,0 +1,44 @@
+name: Appli Quest (APK)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['quest/**', '.github/workflows/quest.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Outils Android
+        run: |
+          npm install -g @meta-quest/bubblewrap-cli
+          export ANDROID_HOME=$HOME/android-sdk
+          mkdir -p $ANDROID_HOME/cmdline-tools
+          curl -sL -o /tmp/ct.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/ct.zip -d $ANDROID_HOME/cmdline-tools && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" >/dev/null
+          mkdir -p ~/.bubblewrap
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+      - name: Construire l'APK
+        working-directory: quest
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.QUEST_KS_PASS }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.QUEST_KS_PASS }}
+          KS_B64: ${{ secrets.QUEST_KS_B64 }}
+        run: |
+          echo "$KS_B64" | base64 -d > android.keystore
+          bubblewrap build --skipPwaValidation
+          ls -la
+          cp app-release-signed.apk ../Kinovra-Quest.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: quest-latest
+          name: Kinovra pour Quest (dernière version)
+          body: Fichier APK pour casque Meta Quest (SideQuest ou adb).
+          files: Kinovra-Quest.apk
