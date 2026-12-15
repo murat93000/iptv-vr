@@ -6,7 +6,7 @@ const QR = require('qrcode-generator');
 let isSea = false; try { isSea = require('node:sea').isSea(); } catch (e) {}
 const BASE = isSea ? path.dirname(process.execPath) : __dirname;
 const APP = path.join(BASE, 'app'), CFG = path.join(BASE, 'config.json');
-const VERSION = '1.1.0', HIDDEN = process.argv.includes('--hidden');
+const VERSION = '1.2.0', HIDDEN = process.argv.includes('--hidden');
 const PAGES = 'https://kinovra.fr/app/';
 const APP_FILES = ['index.html', 'sw.js', 'manifest.webmanifest', 'manifest-meta.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo.webp', 'logo-vr.webp', 'lib/hls.min.js', 'lib/three.min.js', 'lib/mpegts.js'];
 
@@ -200,4 +200,17 @@ function listen(p, tries, host) {
     if (!HIDDEN && process.platform === 'win32') cp.exec('start "" "http://127.0.0.1:' + p + (firstRun ? '/__status' : '/') + '"');
   });
 }
-(async () => { try { await updateApp(); } catch (e) {} listen(cfg.port, 10); })();
+(async () => {
+  // Windows : pas de fenêtre noire. Le programme se relance en arrière-plan (caché) et la première instance se ferme.
+  if (process.platform === 'win32' && !HIDDEN && !process.env.KINOVRA_CHILD) {
+    try {
+      const r = await fetch('http://127.0.0.1:' + cfg.port + '/__iptvvr.json', { signal: AbortSignal.timeout(1500) });
+      if (r.ok) { cp.exec('start "" "http://127.0.0.1:' + cfg.port + '/__status"'); return setTimeout(() => process.exit(0), 500); }
+    } catch (e) {}
+    try {
+      cp.spawn(process.execPath, [], { detached: true, stdio: 'ignore', windowsHide: true, env: Object.assign({}, process.env, { KINOVRA_CHILD: '1' }) }).unref();
+      return setTimeout(() => process.exit(0), 300);
+    } catch (e) {}
+  }
+  try { await updateApp(); } catch (e) {} listen(cfg.port, 10);
+})();
