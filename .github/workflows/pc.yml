@@ -1,0 +1,44 @@
+name: Appli PC (Windows)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['serveur-pc/**', '.github/workflows/pc.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Installer les outils
+        working-directory: serveur-pc
+        run: npm install --no-audit --no-fund qrcode-generator esbuild postject
+      - name: Compiler le programme
+        working-directory: serveur-pc
+        shell: bash
+        run: |
+          npx esbuild server.js --bundle --platform=node --outfile=bundle.js
+          echo '{"main":"bundle.js","output":"sea.blob","disableExperimentalSEAWarning":true}' > sea-config.json
+          node --experimental-sea-config sea-config.json
+          cp "$(node -p process.execPath)" Kinovra-PC.exe
+          npx postject Kinovra-PC.exe NODE_SEA_BLOB sea.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+      - name: Assembler le dossier
+        shell: bash
+        run: |
+          mkdir -p dist/Kinovra-PC/app
+          cp serveur-pc/Kinovra-PC.exe dist/Kinovra-PC/
+          curl -L -o dist/Kinovra-PC/cloudflared.exe https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+          cp -r app/* dist/Kinovra-PC/app/
+          rm -rf dist/Kinovra-PC/app/models
+          printf 'Kinovra pour PC\r\n\r\n1. Decompresse ce dossier (clic droit > Extraire tout).\r\n2. Double-clique sur Kinovra-PC.exe.\r\n3. Si Windows affiche "Windows a protege votre PC" : clique sur "Informations complementaires" puis "Executer quand meme".\r\n\r\nKinovra est un lecteur : aucun contenu n est fourni, tu utilises ta propre playlist.\r\n' > dist/Kinovra-PC/LISEZ-MOI.txt
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/Kinovra-PC -DestinationPath Kinovra-PC.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-latest
+          name: Kinovra pour PC (dernière version)
+          body: Télécharge Kinovra-PC.zip, extrais-le puis double-clique sur Kinovra-PC.exe.
+          files: Kinovra-PC.zip

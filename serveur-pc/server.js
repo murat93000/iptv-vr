@@ -1,4 +1,4 @@
-// IPTV VR — serveur PC : sert l'app, fait proxy vers ton fournisseur (depuis TON adresse), et ouvre un lien HTTPS pour le casque.
+// Kinovra — serveur PC PC : sert l'app, fait proxy vers ton fournisseur (depuis TON adresse), et ouvre un lien HTTPS pour le casque.
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), crypto = require('crypto');
 const { Readable } = require('stream');
@@ -6,9 +6,9 @@ const QR = require('qrcode-generator');
 let isSea = false; try { isSea = require('node:sea').isSea(); } catch (e) {}
 const BASE = isSea ? path.dirname(process.execPath) : __dirname;
 const APP = path.join(BASE, 'app'), CFG = path.join(BASE, 'config.json');
-const VERSION = '1.0.3', HIDDEN = process.argv.includes('--hidden');
-const PAGES = 'https://murat93000.github.io/iptv-vr/';
-const APP_FILES = ['index.html', 'sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo.webp', 'logo-vr.webp'];
+const VERSION = '1.1.0', HIDDEN = process.argv.includes('--hidden');
+const PAGES = 'https://kinovra.fr/app/';
+const APP_FILES = ['index.html', 'sw.js', 'manifest.webmanifest', 'manifest-meta.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo.webp', 'logo-vr.webp', 'lib/hls.min.js', 'lib/three.min.js', 'lib/mpegts.js'];
 
 let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch (e) {}
 const firstRun = !cfg.token;
@@ -74,22 +74,30 @@ async function proxy(req, res, u) {
 }
 
 /* ---------- statique ---------- */
-function serveStatic(req, res, u) {
+async function serveStatic(req, res, u) {
   let p = decodeURIComponent(u.pathname); if (p === '/') p = '/index.html';
   const f = path.normalize(path.join(APP, p));
-  if (!f.startsWith(APP) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); return res.end('introuvable'); }
+  if (!f.startsWith(APP)) { res.writeHead(404); return res.end('introuvable'); }
+  if (!fs.existsSync(f) || !fs.statSync(f).isFile()) { // fichier absent (ex. modèle IA) : on le télécharge une fois depuis kinovra.fr
+    if (!/\.(js|css|png|webp|jpg|svg|json|onnx|wasm|webmanifest|html)$/i.test(p) || p.includes('..')) { res.writeHead(404); return res.end('introuvable'); }
+    try {
+      const r = await fetch(PAGES + p.replace(/^\//, ''), { signal: AbortSignal.timeout(120000) });
+      if (!r.ok) { res.writeHead(404); return res.end('introuvable'); }
+      fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+    } catch (e) { res.writeHead(404); return res.end('introuvable'); }
+  }
   const ext = path.extname(f).toLowerCase();
   res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': /index\.html|sw\.js/.test(f) ? 'no-cache' : 'public, max-age=3600' });
   fs.createReadStream(f).pipe(res);
 }
 
 /* ---------- page d'état (locale) ---------- */
-const STATUS_HTML = `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPTV VR — serveur</title>
+const STATUS_HTML = `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kinovra — serveur PC</title>
 <style>body{font:16px system-ui,sans-serif;background:#0b0e16;color:#e8ecf7;margin:0;padding:24px;max-width:860px;margin:auto}h1{margin:0 0 4px}small,.m{color:#8a93ab}
 .c{background:#131826;border-radius:16px;padding:18px 20px;margin:14px 0}a{color:#7aa2ff}code{background:#0b0e16;padding:3px 7px;border-radius:6px;word-break:break-all}
 button{background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:9px 16px;font-size:15px;cursor:pointer;margin:4px 6px 4px 0}button.g{background:#222a40}button.r{background:#7d1d24}
 .ok{color:#5ee08a}.wa{color:#ffb454}.row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}#qr svg{width:150px;height:150px;background:#fff;padding:8px;border-radius:12px}pre{white-space:pre-wrap;color:#8a93ab;font-size:12px;max-height:160px;overflow:auto}</style>
-<h1>📺 IPTV VR — serveur sur ce PC</h1><small>Le serveur tourne tant que cette fenêtre (ou le programme) est ouvert.</small>
+<h1>📺 Kinovra — serveur PC sur ce PC</h1><small>Le serveur tourne tant que cette fenêtre (ou le programme) est ouvert.</small>
 <div class="c"><b>Sur ce PC</b><p><a id="l1" href="/" target="_blank"></a></p><button onclick="location.href='/'">Ouvrir le lecteur</button></div>
 <div class="c"><b>Casque Quest / téléphone / TV — lien HTTPS <span id="ts" class="wa"></span></b>
 <div class="row"><div id="qr"></div><div><p><a id="l2" target="_blank"></a></p><button id="cp2" class="g">Copier le lien</button><button id="rt" class="g">Nouveau lien</button><p class="m">Le lien change à chaque démarrage du serveur. La VR demande ce lien en HTTPS.</p></div></div></div>
@@ -141,7 +149,7 @@ const server = http.createServer((req, res) => {
       if (u.pathname === '/__status') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(STATUS_HTML); }
       return api(req, res, u);
     }
-    serveStatic(req, res, u);
+    serveStatic(req, res, u).catch(() => { try { res.writeHead(500); res.end("erreur"); } catch (e2) {} });
   } catch (e) { try { res.writeHead(500); res.end('erreur'); } catch (e2) {} }
 });
 
@@ -171,7 +179,7 @@ async function updateApp() {
     try {
       const r = await fetch(PAGES + f + '?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
       if (!r.ok) continue; const b = Buffer.from(await r.arrayBuffer()); if (!b.length) continue;
-      fs.writeFileSync(path.join(APP, f), b); n++;
+      fs.mkdirSync(path.dirname(path.join(APP, f)), { recursive: true }); fs.writeFileSync(path.join(APP, f), b); n++;
     } catch (e) {}
   }
   log(n ? 'Application mise à jour (' + n + ' fichiers)' : 'Application : version locale utilisée (pas de connexion à GitHub)');
