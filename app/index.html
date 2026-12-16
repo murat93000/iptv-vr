@@ -553,7 +553,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.8', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.9', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1377,6 +1377,7 @@ async function pairSend(){
     if(m) pl={x:{h:m[1],u:decodeURIComponent(m[2]),p:decodeURIComponent(m[3])}};
   }
   if(!pl){ PAIR.qr=null; PAIR.st='Aucune playlist enregistrée sur cet appareil : ajoute-la d\'abord.'; pairUi(); return; }
+  { const L=licGet(); if(L&&L.prem&&L.code) pl.code=L.code; } // le Premium suit la playlist (chiffré)
   PAIR.st='Préparation…'; PAIR.qr=null; pairUi();
   try{
     if(!window.qrcode) await new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src='lib/qrcode.js'; e.onload=ok; e.onerror=ko; document.head.appendChild(e); });
