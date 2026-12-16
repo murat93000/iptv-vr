@@ -569,7 +569,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.39.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.39.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -604,7 +604,7 @@ const AUTO_TV=/(SMART-?TV|SmartTV|Tizen|Web0S|WebOS|HbbTV|NetCast|VIDAA|BRAVIA|A
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 let isTV=false, ROW=56, vrHint='';
 function setHint(){
-  const base=isTV?'Télécommande : ▲ ▼ ◀ ▶ naviguer · OK choisir · CH+ / CH− zapper · Retour : quitter le plein écran.'
+  const base=isTV?'Télécommande : ▲ ▼ ◀ ▶ naviguer · OK choisir · OK long = favori/dossier · CH+ / CH− zapper · Retour : quitter le plein écran.'
     :isTouch()?'Touche une chaîne pour la lire · ⛶ plein écran (glisse vers le haut/bas pour zapper) · 🥽 VR avec un casque.'
     :'Clavier : Espace lecture · F plein écran · M muet · N / P chaîne suivante / précédente · / recherche · V VR.';
   $('#hint').textContent=base+vrHint;
@@ -1161,7 +1161,22 @@ function spatialMove(dir){
   }
   if(best){ best.focus(); best.scrollIntoView({block:'nearest',inline:'nearest'}); }
 }
+let lpDone=false, lpArm=false;
+document.addEventListener('keyup',e=>{
+  if((e.key==='Enter'||e.key===' ')&&lpArm){ lpArm=false; if(!lpDone&&document.activeElement===list&&!document.querySelector('dialog[open]')&&kbi>=0&&view[kbi]){ playOrFS(view[kbi]); } }
+});
+// menu d'actions d'une chaîne (appui long sur OK) : pensé pour la télécommande
+function rowMenu(c){
+  const d=document.createElement('dialog'); d.id='rowMenu'; d.style.cssText='border:1px solid #2a3350;border-radius:14px;background:#0d1220;color:#e8ecf5;padding:18px;min-width:min(420px,80vw)';
+  const isF=favs.has(c.url);
+  d.innerHTML='<div style="font-weight:700;margin-bottom:12px">'+esc(c.name)+'</div><div style="display:flex;flex-direction:column;gap:10px"><button data-a="p">▶ Lire</button><button data-a="f">'+(isF?'★ Retirer des favoris':'☆ Ajouter aux favoris')+'</button><button data-a="d">📁 Ajouter à un dossier…</button><button data-a="x">Fermer</button></div>';
+  d.onclick=ev=>{ const b=ev.target.closest('button'); if(!b) return; const a=b.dataset.a; d.close();
+    if(a==='p') playOrFS(c); else if(a==='f'){ toggleFav(c.url); toast(isF?'Retiré des favoris':'Ajouté aux favoris ★'); } else if(a==='d') openFolderDlg(c); };
+  d.addEventListener('close',()=>{ d.remove(); list.focus(); });
+  document.body.appendChild(d); d.showModal(); const f=d.querySelector('button[data-a=f]'); f&&f.focus();
+}
 document.addEventListener('keydown',e=>{
+  if(e.repeat&&document.querySelector('#rowMenu[open]')&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation(); return; }
   if(xrSession||e.ctrlKey||e.metaKey||e.altKey) return;
   const k=e.key, c=e.keyCode, ae=document.activeElement, tag=ae?ae.tagName:'';
   const typing=(tag==='INPUT'&&!/^(checkbox|file|button|radio)$/.test(ae.type))||tag==='TEXTAREA';
@@ -1208,7 +1223,11 @@ document.addEventListener('keydown',e=>{
   // liste
   if(ae===list&&!dlgOpen){
     if(dirOf==='up'||dirOf==='down'){ kbMove(dirOf==='down'?1:-1); done(); return; }
-    if(k==='Enter'||k===' '){ if(kbi>=0&&view[kbi]) playOrFS(view[kbi]); done(); return; }
+    if(k==='Enter'||k===' '){
+      if(e.repeat){ if(!lpDone&&kbi>=0&&view[kbi]){ lpDone=true; rowMenu(view[kbi]); } done(); return; }
+      lpDone=false; lpArm=true; done(); return; // la lecture se déclenche au relâchement (appui court)
+    }
+    if(k==='ContextMenu'||k==='Menu'||k==='Info'||c===82||c===165){ if(kbi>=0&&view[kbi]) rowMenu(view[kbi]); done(); return; }
     if(k==='PageDown'){ kbMove(8); done(); return; }
     if(k==='PageUp'){ kbMove(-8); done(); return; }
   }
