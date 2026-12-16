@@ -552,7 +552,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.5', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.6', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -3626,6 +3626,7 @@ if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Andro
 /* ---------- démarrage ---------- */
 $('#btnPrem').onclick=()=>licWall(''); $('#premClose').onclick=()=>$('#premDlg').close(); $('#premBuy').onclick=licBuy; licSync(); licCheck(); $('#premDevBtn').onclick=licDevices; $('#premGo').onclick=async()=>{ const ok=await licActivate($('#premCode').value); $('#premMsg').textContent=ok?'Premium activé !':($('#premMsg').textContent.startsWith('Code refus')||$('#premMsg').textContent.startsWith('Connexion')?$('#premMsg').textContent:'Code invalide.'); if(ok) setTimeout(()=>$('#premDlg').close(),900); }; licUI();
 try{ const cq=new URLSearchParams(location.search).get('code'); if(cq){ history.replaceState(null,'',location.pathname); licActivate(cq).then(ok=>{ if(ok) toast('Premium activé ! Merci.'); else { $('#premCode').value=cq; licWall(''); } }); } }catch(e){}
+[$('#dlg'),$('#premDlg')].forEach(d=>{ if(d){ const v=document.createElement('div'); v.style.cssText='margin-top:12px;text-align:center;color:#6f7893;font-size:12px'; v.textContent='Kinovra v'+APP_VERSION; d.appendChild(v); } });
 $('#ver').textContent='v'+APP_VERSION; $('#ver').title='Build '+APP_BUILD;
 console.info('IPTV VR v'+APP_VERSION+' ('+APP_BUILD+')');
 applyUI();
