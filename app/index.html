@@ -553,7 +553,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.11', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.12', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1326,7 +1326,7 @@ $('#pairScan').onclick=async()=>{
         r=window.jsQR(cx.getImageData(0,0,w,h).data,w,h);
       }
       if(r&&r.data){
-        if(/^https:\/\/kinovra\.fr\/lien\//.test(r.data)){ const u=r.data; stop(); location.href=u; return; }
+        if(/^https:\/\/kinovra\.fr\/lien\//.test(r.data)){ const u=r.data; stop(); const m=/^https:\/\/kinovra\.fr\/lien\/#([A-Z2-9]{8})\.([A-Za-z0-9_-]+)$/.exec(u); if(m){ if(dlg.open) dlg.close(); pairPutTo(m[1],m[2]); } else location.href=u; return; }
         tx.textContent='QR non reconnu : utilise celui affiché par Kinovra.';
       }
     }
@@ -1340,7 +1340,7 @@ $('#pairScan').onclick=async()=>{
    La télé/le casque génère un identifiant + une clé AES. Le QR contient l'adresse de la page téléphone avec ces deux valeurs
    dans la partie « # » (jamais envoyée à un serveur). Le téléphone chiffre sa playlist avec la clé et la dépose 10 min sur le serveur,
    la télé la récupère, la déchiffre et la supprime du serveur. Le serveur ne voit donc jamais les identifiants. */
-const PAIR={id:'',key:null,qr:null,url:'',st:'',t:0,timer:null}; window.__pair=PAIR;
+const PAIR={id:'',key:null,qr:null,url:'',st:'',t:0,timer:null}; window.__pair=PAIR; window.__my=()=>myPlaylist(); window.__putTo=pairPutTo; window.__setLive=v=>{allLive=v;};
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 function pairUi(){
@@ -1388,13 +1388,31 @@ async function pairApply(o){
 }
 
 /* envoi inverse : cet appareil (qui a déjà la playlist) affiche un QR ; le téléphone qui le scanne reçoit la playlist (même chiffrement) */
+/* playlist de cet appareil : compte Xtream, lien M3U, ou compte retrouvé dans les adresses des chaînes chargées */
+function myPlaylist(){
+  let pl=xt?{x:{h:xt.host,u:xt.user,p:xt.pass}}:(jget('m3uurl','')?{m3u:jget('m3uurl','')}:null);
+  if(!pl){ const m=/^(https?:\/\/[^\/?]+)\/xmltv\.php\?username=([^&]*)&password=([^&]*)/.exec(($('#inEpg').value||'').trim()); if(m) pl={x:{h:m[1],u:decodeURIComponent(m[2]),p:decodeURIComponent(m[3])}}; }
+  if(!pl){ const u=(allLive&&allLive[0]&&allLive[0].url)||''; const m=/^(https?:\/\/[^\/]+)\/(?:live\/)?([^\/]+)\/([^\/]+)\/\d+(?:\.\w+)?(?:\?.*)?$/.exec(u);
+    if(m){ pl={x:{h:m[1],u:decodeURIComponent(m[2]),p:decodeURIComponent(m[3])}}; } }
+  if(pl){ const L=licGet(); if(L&&L.prem&&L.code) pl.code=L.code; }
+  return pl;
+}
+/* envoi direct vers un QR « #ID.CLÉ » affiché par la TV / le casque / un autre appareil */
+async function pairPutTo(id,keyB64){
+  const pl=myPlaylist();
+  if(!pl){ showMsg('Aucune playlist retrouvée sur ce téléphone : ajoute-la d\'abord avec « + Playlist ».'); return; }
+  try{
+    showMsg('Envoi de la playlist…');
+    const key=await crypto.subtle.importKey('raw',unb64u(keyB64),'AES-GCM',false,['encrypt']), iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(pl)))), all=new Uint8Array(12+ct.length); all.set(iv); all.set(ct,12);
+    const r=await fetch(LIC_API+'/pair/put',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,d:b64u(all)})}); const j=await r.json();
+    if(!j.ok) throw new Error(j.error||'refusé');
+    showMsg('Envoyé ✓ Regarde ta télé : la playlist arrive.'); setTimeout(hideMsg,6000);
+  }catch(e){ showMsg('Envoi impossible ('+e.message+'). Génère un nouveau QR sur la TV.'); }
+}
 async function pairSend(){
   pairStop();
-  let pl=xt?{x:{h:xt.host,u:xt.user,p:xt.pass}}:(jget('m3uurl','')?{m3u:jget('m3uurl','')}:null);
-  if(!pl){ // playlist ajoutée avant cette version : on retrouve le compte Xtream dans l'adresse du guide TV
-    const m=/^(https?:\/\/[^\/?]+)\/xmltv\.php\?username=([^&]*)&password=([^&]*)/.exec(($('#inEpg').value||'').trim());
-    if(m) pl={x:{h:m[1],u:decodeURIComponent(m[2]),p:decodeURIComponent(m[3])}};
-  }
+  const pl=myPlaylist();
   if(!pl){ PAIR.qr=null; PAIR.st='Aucune playlist enregistrée sur cet appareil : ajoute-la d\'abord.'; pairUi(); return; }
   { const L=licGet(); if(L&&L.prem&&L.code) pl.code=L.code; } // le Premium suit la playlist (chiffré)
   PAIR.st='Préparation…'; PAIR.qr=null; pairUi();
