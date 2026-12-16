@@ -434,7 +434,6 @@ html:not(.tv) .own-t span{display:none}html:not(.tv) .own-t{padding:4px 9px}
       <button id="btnNextEp" class="vodonly" hidden title="Épisode suivant">Suivant ⏭</button>
       <button id="btnMute" class="tvonly" title="Son">🔊</button>
       <button id="btnFav" class="liveonly" title="Favori">☆</button>
-      <button id="btnSM" title="Speed Motion : images plus fluides (Premium)">⚡ Fluide</button>
       <button id="btnGuide" class="liveonly" title="Guide des programmes">📅 Guide</button>
       <button id="btnPiP" title="Image dans l'image" hidden>⧉</button>
       <button id="btnTrk" title="Audio, sous-titres, qualité, format">🎧</button>
@@ -572,7 +571,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.40.1', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.40.2', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -3778,14 +3777,14 @@ function smBtn(){
   b.textContent=(lock?'🔒 ':'⚡ ')+(n===2?'Fluide +':n===1?'Fluide':'Fluide');
   b.classList.toggle('primary',n>0); b.title=lock?'Speed Motion : réservé à Kinovra Premium':'Speed Motion : images intermédiaires pour une vidéo plus fluide';
 }
-$('#btnSM').onclick=()=>{
+if($('#btnSM')) $('#btnSM').onclick=()=>{
   if(licState()==='free'){ licWall('sm'); toast('🔒 Speed Motion : passe au Premium'); return; }
   const cur=sm2On?store.sm:0, nx=cur===0?1:cur===1?2:0;
   if(nx===0){ setSm(0); sm2Stop(); toast('Speed Motion : désactivé'); }
   else{ if(!sm2Start()) return; setSm(nx); toast(nx===2?'Speed Motion Plus : activé':'Speed Motion : activé'); }
   smBtn();
 };
-setInterval(smBtn,3000); smBtn();
+if($('#btnSM')){ setInterval(smBtn,3000); smBtn(); }
 let fpsN=0, fpsT=0, fpsV=0, fpsPan=0, vqT=0, vqF=0, vqD=0, vidFps=0, vidDrop=0;
 function loop(){
   { const t=performance.now(); fpsN++; if(t-fpsT>=500){ fpsV=fpsN*1000/(t-fpsT); fpsN=0; fpsT=t; try{ const q=video.getVideoPlaybackQuality&&video.getVideoPlaybackQuality(); if(q&&!video.paused){ const dt=(t-vqT)/1000; if(vqT&&dt>0&&dt<3){ vidFps=(q.totalVideoFrames-vqF)/dt; vidDrop=q.droppedVideoFrames-vqD; } vqT=t; vqF=q.totalVideoFrames; vqD=q.droppedVideoFrames; } else { vidFps=0; vidDrop=0; vqT=0; } }catch(e){} } if(ui.open){ const need=panelAnim(t); if((need&&t-fpsPan>30)||t-fpsPan>500){ fpsPan=t; drawPanel(); } } }
