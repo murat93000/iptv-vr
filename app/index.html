@@ -552,7 +552,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.6', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.7', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1327,7 +1327,7 @@ async function pairApply(o){
   if(!allLive.length&&!mv.length&&!sv.length){
     const why=dlgMsg.textContent||'';
     PAIR.st='Reçue, mais impossible de la charger ici'; try{ pairUi(); }catch(e){}
-    showMsg('Playlist reçue mais non chargée'+(why?' ('+why.slice(0,90)+')':'')+'. Ton fournisseur est probablement en « http » : un navigateur sur une page https le bloque. Utilise Kinovra pour PC ou l\'appli Android.');
+    showMsg('Playlist reçue, mais ce navigateur ne peut pas la lire (ton fournisseur est en « http »). Installe l\'appli Android Kinovra (kinovra.fr) ou Kinovra pour PC, puis renvoie la playlist.');
     try{ if(dlg.open) dlg.close(); }catch(e){} return;
   }
   PAIR.st='Terminé ✓'; toast('Playlist reçue');

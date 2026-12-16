@@ -120,7 +120,23 @@ public class MainActivity extends Activity {
             }, 500);
             return;
         }
-        if (b != null) web.restoreState(b); else web.loadUrl(HOME);
+        if (b != null) web.restoreState(b); else web.loadUrl(linkUrl(getIntent()));
+    }
+
+    // lien de jumelage scanné avec l'appareil photo : on l'ouvre dans l'appli au lieu de Chrome
+    private static String linkUrl(android.content.Intent in) {
+        try {
+            Uri d = in == null ? null : in.getData();
+            if (d != null && "kinovra.fr".equals(d.getHost()) && d.getPath() != null && d.getPath().startsWith("/lien")) return d.toString();
+        } catch (Exception e) { }
+        return HOME;
+    }
+
+    @Override protected void onNewIntent(android.content.Intent in) {
+        super.onNewIntent(in);
+        setIntent(in);
+        String u = linkUrl(in);
+        if (!u.equals(HOME)) web.loadUrl(u);
     }
 
     private static boolean isQuest() {
