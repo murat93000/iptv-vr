@@ -545,7 +545,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.35.2', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.35.3', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2000,7 +2000,7 @@ function setMode(k){
 }
 
 let gridObj=null, xrAR=false, xrSessAR=false, restartVR=false;
-const QAPP=params.get('meta')==='1', QDBG=true; /* diagnostic temporaire des poignées */ /* appli Quest (APK) : la session reste en mode AR, le passthrough s'active sans quitter l'appli */
+const QAPP=params.get('meta')==='1', QDBG=false; /* diagnostic temporaire des poignées */ /* appli Quest (APK) : la session reste en mode AR, le passthrough s'active sans quitter l'appli */
 function applyPT(){ xrAR=xrSessAR&&!!store.pt; scene.background=xrAR?null:new THREE.Color(0x05060a); try{ renderer.setClearAlpha(xrAR?0:1); }catch(e){} try{ buildEnv(true); }catch(e){} }
 let renderer=null,scene,camera,group,vtex,hud,hudCtx,hudTex,hudUntil=0,xrSession=null;
 let panel,panelCtx,panelTex;
@@ -2725,6 +2725,7 @@ function grabMove(){
     return;
   }
   group.position.set(grab.d.x*G,grab.d.y*G,MODES[store.mode].g==='plane'?grab.d.z*G:0);
+  if(lob.visible) lobPlace(); // le menu d'accueil est posé sur l'écran : il suit la main
 }
 function endGrab(ct){
   if(grab&&grab.ct2&&(grab.ct===ct||grab.ct2===ct)){ // fin du zoom à deux mains : on valide la taille et la position
@@ -2736,7 +2737,7 @@ function endGrab(ct){
   const G=clamp(dist*0.9,2,10);
   screenX=clamp(screenX+grab.d.x*G,-12,12); screenY=clamp(screenY+grab.d.y*G,-3,8);
   if(MODES[store.mode].g==='plane') dist=clamp(dist-grab.d.z*G,1.5,40);
-  grab=null; group.position.set(0,0,0); buildScreen();
+  grab=null; group.position.set(0,0,0); buildScreen(); if(lob.visible) lobPlace();
 }
 
 /* --- fenêtre verticale des chaînes (bouton X de la manette gauche) : favoris / catégories / chaînes avec logos --- */
