@@ -553,7 +553,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.10', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.11', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1289,29 +1289,48 @@ $('#pairScan').onclick=async()=>{
   if(document.getElementById('scanOv')) return;
   const ov=document.createElement('div'); ov.id='scanOv';
   ov.style.cssText='position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font:15px system-ui';
-  ov.innerHTML='<video playsinline muted style="max-width:100%;max-height:70%"></video><div id="scanTx" style="margin:12px;text-align:center">Place le QR code devant la caméra</div><button id="scanX" style="padding:10px 22px;font-size:16px">Fermer</button>';
+  ov.innerHTML='<video playsinline muted style="max-width:100%;max-height:62%"></video><div id="scanTx" style="margin:12px;text-align:center">Place le QR code devant la caméra</div><div style="display:flex;gap:10px"><button id="scanSw" style="padding:10px 16px;font-size:16px">🔄 Caméra</button><button id="scanZm" style="padding:10px 16px;font-size:16px">🔍 Zoom ×1</button><button id="scanX" style="padding:10px 16px;font-size:16px">Fermer</button></div>';
   ($('#dlg').open?$('#dlg'):document.body).appendChild(ov);
-  const v=ov.querySelector('video'), tx=ov.querySelector('#scanTx'); let st=null, on=true;
+  const v=ov.querySelector('video'), tx=ov.querySelector('#scanTx'); let st=null, on=true, devs=[], di=-1, zoom=1;
   const stop=()=>{ on=false; try{st&&st.getTracks().forEach(t=>t.stop());}catch(e){} ov.remove(); };
   ov.querySelector('#scanX').onclick=stop;
+  const open=async(id)=>{
+    try{st&&st.getTracks().forEach(t=>t.stop());}catch(e){}
+    const vid=id?{deviceId:{exact:id},width:{ideal:1920},height:{ideal:1080}}:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}};
+    st=await navigator.mediaDevices.getUserMedia({video:vid,audio:false});
+    v.srcObject=st; await v.play(); zoom=1; ov.querySelector('#scanZm').textContent='🔍 Zoom ×1';
+  };
   try{
     if(!window.jsQR) await new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src='lib/jsqr.js'; e.onload=ok; e.onerror=ko; document.head.appendChild(e); });
-    st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
-    v.srcObject=st; await v.play();
+    await open();
+    try{ devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'); const cur=st.getVideoTracks()[0].getSettings().deviceId; di=devs.findIndex(d=>d.deviceId===cur); }catch(e){}
   }catch(e){ tx.textContent='Caméra indisponible : autorise l\'accès à la caméra, ou scanne avec l\'appareil photo du téléphone.'; return; }
+  ov.querySelector('#scanSw').onclick=async()=>{ if(devs.length<2){ tx.textContent='Une seule caméra détectée.'; return; } di=(di+1)%devs.length; try{ await open(devs[di].deviceId); tx.textContent='Caméra '+(di+1)+'/'+devs.length; }catch(e){ tx.textContent='Cette caméra ne s\'ouvre pas.'; } };
+  ov.querySelector('#scanZm').onclick=async()=>{
+    const t=st&&st.getVideoTracks()[0], c=t&&t.getCapabilities&&t.getCapabilities();
+    if(!c||!c.zoom){ tx.textContent='Zoom indisponible : rapproche le téléphone de l\'écran.'; return; }
+    zoom=zoom>=3?1:zoom+1; zoom=Math.min(zoom,c.zoom.max);
+    try{ await t.applyConstraints({advanced:[{zoom}]}); }catch(e){}
+    ov.querySelector('#scanZm').textContent='🔍 Zoom ×'+zoom;
+  };
   const cv=document.createElement('canvas'), cx=cv.getContext('2d',{willReadFrequently:true});
+  let n=0;
   const tick=()=>{
     if(!on) return;
     if(v.videoWidth){
-      const k=Math.min(1,640/v.videoWidth); cv.width=v.videoWidth*k; cv.height=v.videoHeight*k;
-      cx.drawImage(v,0,0,cv.width,cv.height);
-      const r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);
+      const W=v.videoWidth, H=v.videoHeight, k=Math.min(1,1280/W); let r=null;
+      cv.width=Math.round(W*k); cv.height=Math.round(H*k); cx.drawImage(v,0,0,cv.width,cv.height);
+      r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);
+      if(!r&&(n++%2)){ // un coup sur deux : zone centrale à pleine résolution (QR petit)
+        const w=Math.round(W*0.5), h=Math.round(H*0.5); cv.width=w; cv.height=h; cx.drawImage(v,(W-w)/2,(H-h)/2,w,h,0,0,w,h);
+        r=window.jsQR(cx.getImageData(0,0,w,h).data,w,h);
+      }
       if(r&&r.data){
         if(/^https:\/\/kinovra\.fr\/lien\//.test(r.data)){ const u=r.data; stop(); location.href=u; return; }
         tx.textContent='QR non reconnu : utilise celui affiché par Kinovra.';
       }
     }
-    setTimeout(tick,120);
+    setTimeout(tick,150);
   };
   tick();
 };
