@@ -553,7 +553,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.13', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.37.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -854,7 +854,7 @@ async function licCheck(){ // à chaque lancement : le code est-il toujours vala
   const o=licGet(); if(!o.prem||!o.code||!LIC_API) return;
   try{ const j=await licApi('/activate',{code:o.code,dev:licDevId(),name:licDevName()});
     if(j&&j.ok) return;
-    if(j&&(j._s===403||j._s===404)){ o.prem=false; delete o.code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); toast(j.error==='3 appareils maximum'?'Premium retiré : ce code est déjà utilisé sur 3 appareils.':'Ce code Premium n\'est plus valable.'); }
+    if(j&&(j._s===403||j._s===404)){ o.prem=false; delete o.code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); toast(j.error==='6 appareils maximum'?'Premium retiré : ce code est déjà utilisé sur 6 appareils.':'Ce code Premium n\'est plus valable.'); }
   }catch(e){} // hors ligne : on garde le Premium
 }
 async function licDevices(){
@@ -866,12 +866,42 @@ async function licDevices(){
     box.querySelectorAll('[data-rel]').forEach(b=>b.onclick=async()=>{ b.disabled=true; await licApi('/release',{code:o.code,id:b.dataset.rel}); licDevices(); });
   }catch(e){ box.textContent='Connexion impossible.'; }
 }
+
+/* ===== Gratuit : 3 appareils par playlist (Premium : 6 par code). Compté côté serveur par empreinte, jamais en clair. ===== */
+let FREE_BLOCK=false;
+async function freeHash(pl){
+  const str=pl.x?('x|'+pl.x.h.replace(/\/+$/,'').toLowerCase()+'|'+pl.x.u+'|'+pl.x.p):('m|'+pl.m3u);
+  const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));
+  return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+let FREE_H='';
+function freeShow(devs,msg){
+  let d=document.getElementById('freeDlg');
+  if(!d){ d=document.createElement('dialog'); d.id='freeDlg'; d.addEventListener('cancel',e=>e.preventDefault()); document.body.appendChild(d); }
+  d.innerHTML='<h2>Playlist déjà utilisée sur 3 appareils</h2><p style="margin:0 0 10px">'+(msg||'Le plan gratuit permet 3 appareils par playlist. Libère-en un pour utiliser celui-ci, ou passe en Premium (6 appareils).')+'</p><div id="freeList"></div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px"><button id="freePrem" class="primary">⭐ Passer en Premium</button><button id="freeRetry">Réessayer</button></div>';
+  const L=d.querySelector('#freeList');
+  (devs||[]).forEach(x=>{ const r=document.createElement('div'); r.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #232b42'; const t=document.createElement('span'); t.textContent=(x.n||'Appareil')+(x.t?' · vu '+new Date(x.t).toLocaleDateString():''); const b=document.createElement('button'); b.textContent='Libérer'; b.onclick=async()=>{ b.disabled=true; const j=await licApi('/free/rel',{h:FREE_H,dev:licDevId(),id:x.id}); if(j&&j.ok) freeCheck(); else { b.disabled=false; if(j&&j.error) alert(j.error); } }; r.append(t,b); L.appendChild(r); });
+  d.querySelector('#freeRetry').onclick=()=>freeCheck();
+  d.querySelector('#freePrem').onclick=()=>{ try{ $('#premDlg').showModal(); }catch(e){} };
+  if(!d.open){ try{ if(typeof dlg!=='undefined'&&dlg.open) dlg.close(); }catch(e){} d.showModal(); }
+}
+async function freeCheck(){
+  if(!LIC_API) return;
+  if(licGet().prem){ FREE_BLOCK=false; const d=document.getElementById('freeDlg'); if(d&&d.open) d.close(); return; }
+  const pl=myPlaylist(); if(!pl) return;
+  try{
+    FREE_H=await freeHash(pl);
+    const j=await licApi('/free/reg',{h:FREE_H,dev:licDevId(),name:licDevName()});
+    if(j&&j.ok){ FREE_BLOCK=false; const d=document.getElementById('freeDlg'); if(d&&d.open) d.close(); return; }
+    if(j&&(j._s===403||j._s===429)){ FREE_BLOCK=true; freeShow(j.devices||[],j._s===429?'Trop de changements d\'appareils aujourd\'hui : réessaie demain, ou passe en Premium.':''); }
+  }catch(e){} // hors ligne : on laisse passer
+}
 async function licActivate(code){
   code=(code||'').trim().toUpperCase(); if(!code) return false;
   if(/^KV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)){
     if(!LIC_API) return false;
     try{ const j=await licApi('/activate',{code,dev:licDevId(),name:licDevName()});
-      if(j&&j.ok){ const o=licGet(); o.prem=true; o.code=code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); return true; }
+      if(j&&j.ok){ const o=licGet(); o.prem=true; o.code=code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); try{ freeCheck(); }catch(e){} return true; }
       if(j&&j.error&&$('#premMsg')){ $('#premMsg').textContent='Code refusé : '+j.error+'.'+(j.devices?' Libère un appareil ci-dessous puis réessaie.':''); if(j.devices){ const o=licGet(); o.code=code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); licDevices(); } }
     }catch(e){ if($('#premMsg')) $('#premMsg').textContent='Connexion impossible, réessaie.'; }
     return false;
@@ -936,6 +966,7 @@ function teardown(){
 }
 function play(ch){
   if(!ch) return;
+  if(FREE_BLOCK){ freeCheck(); return; }
   vodCtx=null; clearTimeout(nextT);
   current=ch; localStorage.setItem('last',ch.url);
   $('#now').textContent=ch.name; updateFavBtn(); renderList(); updateEpg(); osd(); setSession();
@@ -1340,7 +1371,7 @@ $('#pairScan').onclick=async()=>{
    La télé/le casque génère un identifiant + une clé AES. Le QR contient l'adresse de la page téléphone avec ces deux valeurs
    dans la partie « # » (jamais envoyée à un serveur). Le téléphone chiffre sa playlist avec la clé et la dépose 10 min sur le serveur,
    la télé la récupère, la déchiffre et la supprime du serveur. Le serveur ne voit donc jamais les identifiants. */
-const PAIR={id:'',key:null,qr:null,url:'',st:'',t:0,timer:null}; window.__pair=PAIR; window.__my=()=>myPlaylist(); window.__putTo=pairPutTo; window.__setLive=v=>{allLive=v;};
+const PAIR={id:'',key:null,qr:null,url:'',st:'',t:0,timer:null}; window.__pair=PAIR; window.__my=()=>myPlaylist(); window.__putTo=pairPutTo; window.__setLive=v=>{allLive=v;}; window.__free=()=>freeCheck(); window.__blk=()=>FREE_BLOCK;
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 function pairUi(){
@@ -1583,6 +1614,7 @@ function classify(list){
   return {type:'m3u',live,movies:movs,series:[...sMap.values()]};
 }
 function setCatalog(c,persist=true){
+  setTimeout(()=>{ try{ freeCheck(); }catch(e){} },1200);
   allLive=c.live; movies=c.movies; series=c.series; meta={type:c.type,t:Date.now()};
   if(persist){ kvSet('channels',allLive).catch(()=>{}); kvSet('movies',movies).catch(()=>{}); kvSet('series',series).catch(()=>{}); kvSet('meta',meta).catch(()=>{}); }
   applyProfileFilter();
@@ -2077,6 +2109,7 @@ function vodStep(d){
   playVod({kind:'ep',key:c.list[j].key,name:c.name,sub:c.list[j].sub,icon:c.icon,url:c.list[j].url,sid:c.sid,favKey:c.favKey,list:c.list,idx:j},0);
 }
 function playVod(ctx,at){
+  if(FREE_BLOCK){ freeCheck(); return; }
   clearTimeout(nextT); if(vodCtx) saveProgress();
   vodCtx=ctx; pendingSeek=at||0; lastSave=Date.now();
   $('#now').textContent=ctx.name+(ctx.sub?' · '+ctx.sub:''); $('#seek').value=0; $('#tcur').textContent='';
@@ -3647,6 +3680,7 @@ function loop(){
 }
 async function toggleVR(){
   if(xrSession){ xrSession.end(); return; }
+  if(FREE_BLOCK){ freeCheck(); return; }
   if(licState()==='free'){ store.mode='flat'; store.sm=0; store.env='void'; } // gratuit : VR en 2D seulement (écran plat, sans ambiance ni Speed Motion), non enregistré
   if(noCors){ showMsg('Ce flux n\'autorise pas le CORS : VR impossible (proxy requis).'); return; }
   try{

@@ -5,6 +5,6 @@ const API='https://kinovra-licence.mkmurat3.workers.dev';
 (async()=>{const m=document.getElementById('m');const sid=new URLSearchParams(location.search).get('session_id');
 if(!sid){m.innerHTML='<p>Lien invalide. Écris-nous : <a style="all:unset;color:#19d3ff" href="mailto:contact@kinovra.fr">contact@kinovra.fr</a></p>';return}
 try{const r=await fetch(API+'/redeem',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sid})});const j=await r.json();if(!j.code)throw 0;
-m.innerHTML='<p>Ton code Premium (à conserver, utilisable sur 3 appareils) :</p><div class="code">'+j.code+'</div><a href="/app/?code='+j.code+'">Activer dans l\'appli</a><button onclick="navigator.clipboard.writeText(\''+j.code+'\');this.textContent=\'Copié ✓\'">Copier le code</button><p>Sur un autre appareil : Premium → saisis le code.</p>';
+m.innerHTML='<p>Ton code Premium (à conserver, utilisable sur 6 appareils) :</p><div class="code">'+j.code+'</div><a href="/app/?code='+j.code+'">Activer dans l\'appli</a><button onclick="navigator.clipboard.writeText(\''+j.code+'\');this.textContent=\'Copié ✓\'">Copier le code</button><p>Sur un autre appareil : Premium → saisis le code.</p>';
 }catch(e){m.innerHTML='<p>Le paiement n\'est pas encore confirmé. Recharge la page dans un instant, ou écris à contact@kinovra.fr.</p>'}})();
 </script></body></html>

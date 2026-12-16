@@ -1,4 +1,4 @@
-// Kinovra - serveur de licences et jumelage (pair/put, pair/get : donnees chiffrees cote client, 10 min) (Cloudflare Worker + KV). Secrets: STRIPE_KEY, SIGN_SECRET. Var: PAYMENT_LINK_ID. KV: LIC
+// Kinovra - serveur de licences (Premium 6 appareils/code, gratuit 3 appareils/playlist par empreinte HMAC) et jumelage (pair/put, pair/get : donnees chiffrees cote client, 10 min) (Cloudflare Worker + KV). Secrets: STRIPE_KEY, SIGN_SECRET. Var: PAYMENT_LINK_ID. KV: LIC
 const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
 const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{'Content-Type':'application/json',...CORS}});
 const B32='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', RX=/^KV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
@@ -7,6 +7,12 @@ async function mkCode(secret,sid){
   const h=new Uint8Array(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(sid)));
   let s=''; for(let i=0;i<12;i++) s+=B32[h[i]%32];
   return 'KV-'+s.slice(0,4)+'-'+s.slice(4,8)+'-'+s.slice(8,12);
+}
+const MAXP=6, MAXF=3, STALE=30*864e5, DAY=864e5;
+async function hm(secret,s){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const h=new Uint8Array(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(s)));
+  return [...h.slice(0,16)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 const clean=d=>(d||[]).map(x=>typeof x==='string'?{id:x,n:'Appareil',t:0}:x);
 export default{
@@ -34,6 +40,31 @@ export default{
       }
       const d=await env.LIC.get('p:'+id); if(d) await env.LIC.delete('p:'+id); return J({ok:true,d:d||null});
     }
+    if(u.pathname.startsWith('/free/')){
+      const h=String(b.h||''), dev=String(b.dev||'').slice(0,64);
+      if(!/^[0-9a-f]{64}$/.test(h)||!dev) return J({ok:false,error:'donnees invalides'},400);
+      const k='f:'+await hm(env.SIGN_SECRET,h), now=Date.now();
+      let o={devs:[]}; const raw=await env.LIC.get(k); if(raw){ try{ o=JSON.parse(raw); }catch(e){} }
+      o.devs=clean(o.devs).filter(x=>now-x.t<STALE||x.id===dev);
+      const L=()=>o.devs.map(x=>({id:x.id,n:x.n,t:x.t})), save=()=>env.LIC.put(k,JSON.stringify(o),{expirationTtl:7776000});
+      if(o.day!==Math.floor(now/DAY)){ o.day=Math.floor(now/DAY); o.na=0; o.nr=0; }
+      const i=o.devs.findIndex(x=>x.id===dev);
+      if(u.pathname==='/free/reg'){
+        const n=String(b.name||'Appareil').slice(0,40);
+        if(i>=0){ o.devs[i].t=now; o.devs[i].n=n; }
+        else if(o.devs.length>=MAXF) return J({ok:false,error:'3 appareils maximum',devices:L()},403);
+        else if(o.na>=10) return J({ok:false,error:'trop de tentatives, reessaie demain',devices:L()},429);
+        else{ o.devs.push({id:dev,n,t:now}); o.na++; }
+        await save(); return J({ok:true});
+      }
+      if(u.pathname==='/free/list') return J({ok:true,devices:L()});
+      if(u.pathname==='/free/rel'){
+        if(o.nr>=10) return J({ok:false,error:'trop de liberations aujourd hui'},429);
+        const id=String(b.id||''); o.devs=o.devs.filter(x=>x.id!==id); o.nr++;
+        await save(); return J({ok:true,devices:L()});
+      }
+      return J({error:'inconnu'},404);
+    }
     const code=String(b.code||'').trim().toUpperCase(), dev=String(b.dev||'').slice(0,64);
     if(!RX.test(code)) return J({ok:false,error:'code invalide'},400);
     const raw=await env.LIC.get('c:'+code); if(!raw) return J({ok:false,error:'code inconnu'},404);
@@ -43,7 +74,7 @@ export default{
       if(!dev) return J({ok:false,error:'appareil inconnu'},400);
       const n=String(b.name||'Appareil').slice(0,40), i=o.devs.findIndex(x=>x.id===dev);
       if(i>=0){ o.devs[i].t=Date.now(); o.devs[i].n=n; }
-      else if(o.devs.length>=3) return J({ok:false,error:'3 appareils maximum',devices:o.devs.map(x=>({id:x.id,n:x.n,t:x.t}))},403);
+      else if(o.devs.length>=MAXP) return J({ok:false,error:'6 appareils maximum',devices:o.devs.map(x=>({id:x.id,n:x.n,t:x.t}))},403);
       else o.devs.push({id:dev,n,t:Date.now()});
       await env.LIC.put('c:'+code,JSON.stringify(o)); return J({ok:true});
     }
