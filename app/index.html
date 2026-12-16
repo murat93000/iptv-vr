@@ -124,22 +124,22 @@ hr{border:0;border-top:1px solid #1b2133;margin:12px 0}
  html:not(.tv) video{max-height:58dvh}
 }
 /* mode TV (10-foot UI) */
-html.tv body{font-size:20px}
-html.tv #app{grid-template-columns:min(36vw,580px) minmax(0,1fr)}
-html.tv #stage{padding:20px;gap:14px}
-html.tv button,html.tv select,html.tv input{padding:12px 18px;font-size:19px;border-radius:12px}
-html.tv .row img,html.tv .row i{width:56px;height:56px}
-html.tv .row small,html.tv #count,html.tv #hint,html.tv #epg{font-size:16px}
-html.tv .row .st{font-size:28px}
+html.tv body{font-size:16px}
+html.tv #app{grid-template-columns:min(30vw,440px) minmax(0,1fr)}
+html.tv #stage{padding:12px;gap:8px}
+html.tv button,html.tv select,html.tv input{padding:8px 14px;font-size:15px;border-radius:10px}
+html.tv .row img,html.tv .row i{width:40px;height:40px}
+html.tv .row small,html.tv #count,html.tv #hint,html.tv #epg{font-size:13px}
+html.tv .row .st{font-size:22px}
 html.tv .tvonly{display:inline-block}
-html.tv video{max-height:62dvh}
-html.tv #osd b{font-size:32px}
-html.tv #osd span{font-size:22px}
+html.tv video{max-height:66dvh}
+html.tv #osd b{font-size:26px}
+html.tv #osd span{font-size:18px}
 
 /* ===== v1.6 : profils, accueil, films, séries ===== */
 [hidden]{display:none!important}
 :root{--cw:150px}
-html.tv{--cw:230px}
+html.tv{--cw:150px}
 @media(max-width:600px){:root{--cw:112px}}
 .scr{position:fixed;inset:0;background:#0a0b0f;overflow:hidden}
 .sp{flex:1}
@@ -245,8 +245,14 @@ button.lnk{background:none;border:0;color:#7aa2ff;padding:4px 8px}
  .tiles{gap:8px}.tile{padding:12px;min-height:84px}
  .dmain{flex-direction:column;gap:14px}.dposter{width:120px}
 }
-html.tv .tiles{gap:20px}
-html.tv .hero h2{font-size:56px}
+html.tv .tiles{gap:12px}
+html.tv .hero h2{font-size:36px}
+html.tv .hero{min-height:min(38vh,320px);padding-bottom:16px}
+html.tv .hero .txt{padding-top:24px;max-width:min(620px,60vw)}
+html.tv .hero p{font-size:14px;margin-bottom:10px}
+html.tv #top{padding:6px 3vw;gap:8px}
+html.tv .logo img{height:28px}
+html.tv .grid{gap:12px 10px;padding:8px 3vw}
 .vodonly,#app.vod .liveonly{display:none}
 #app.vod .vodonly{display:inline-block}
 #app.vod{grid-template-columns:minmax(0,1fr)}
@@ -264,7 +270,7 @@ html.tv .hero h2{font-size:56px}
 .dh{cursor:grab;color:#5b6580;touch-action:none;padding:8px 6px;user-select:none;flex:none;letter-spacing:-2px}
 .row .mv{font-size:17px;padding:6px;opacity:.55}.row:hover .mv{opacity:1}@media (pointer:coarse){.row .mv{opacity:1}}
 #fdList label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #151a24}
-html.tv .cat{font-size:20px;min-height:64px}
+html.tv .cat{font-size:16px;min-height:48px}
 .cat .mv{font-size:17px;padding:6px 8px;opacity:.6;flex:none}.cat:hover .mv,.cat .mv:hover{opacity:1}@media (pointer:coarse){.cat .mv{opacity:1}}
 
 /* ===== v1.33 : interface téléphone (menus compacts, barre de navigation en bas) ===== */
@@ -365,6 +371,9 @@ html.tv .cat{font-size:20px;min-height:64px}
  html:not(.tv) .tiles.own{grid-template-columns:1fr 1fr}
  html:not(.tv) #newFolder{width:auto;padding:2px 10px;min-height:28px}
 }
+.own-t{white-space:nowrap}.own-t i{font-style:normal}
+html:not(.tv) .own-t span{display:none}html:not(.tv) .own-t{padding:4px 9px}
+#btnVR.novr,#btnVRHome.novr{display:none!important}
 </style>
 </head>
 <body>
@@ -377,6 +386,7 @@ html.tv .cat{font-size:20px;min-height:64px}
     <nav id="mnav">
       <button data-go="home"><i class="ni">🏠</i><span>Accueil</span></button><button data-go="live"><i class="ni">📺</i><span>TV en direct</span></button><button data-go="movies"><i class="ni">🎬</i><span>Films</span></button><button data-go="series"><i class="ni">📚</i><span>Séries</span></button><button data-go="search"><i class="ni">🔍</i><span>Recherche</span></button>
     </nav>
+    <button id="btnOwnV" class="own-t" data-own="vid" title="Lire un fichier vidéo (2D ou relief)"><i>🎬</i><span> Mes vidéos</span></button><button id="btnOwnI" class="own-t" data-own="img" title="Voir mes images (2D ou relief)"><i>🖼️</i><span> Mes photos</span></button>
     <span class="sp"></span>
     <button id="btnVRHome" title="Lancer en VR" hidden>🥽 VR</button>
     <button id="btnCfg" title="Réglages et playlist">⚙</button>
@@ -553,7 +563,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.37.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.38.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -596,7 +606,7 @@ function setHint(){
 function applyUI(){
   isTV=store.ui==='tv'||(store.ui==='auto'&&AUTO_TV);
   document.documentElement.classList.toggle('tv',isTV);
-  ROW=isTV?76:56; document.documentElement.style.setProperty('--row',ROW+'px');
+  ROW=isTV?54:56; document.documentElement.style.setProperty('--row',ROW+'px');
   video.controls=!isTV; setHint(); renderList();
 }
 
@@ -708,7 +718,7 @@ inner.addEventListener('click',e=>{
   const f=e.target.closest('[data-f]'); if(f){ toggleFav(view[+f.dataset.f].url); return; }
   const m=e.target.closest('[data-m]'); if(m){ openFolderDlg(view[+m.dataset.m]); return; }
   if(e.target.closest('[data-d]')) return;
-  const r=e.target.closest('.row'); if(r){ kbi=+r.dataset.i; play(view[kbi]); }
+  const r=e.target.closest('.row'); if(r){ kbi=+r.dataset.i; playOrFS(view[kbi]); }
 });
 list.addEventListener('focus',()=>{
   // focus par clavier/télécommande seulement : un re-rendu au mousedown détruirait la ligne cliquée
@@ -964,6 +974,8 @@ function teardown(){
   video.removeAttribute('src'); video.load();
   video.crossOrigin='anonymous'; noCors=false;
 }
+/* 2e appui (OK / clic) sur la chaîne déjà en lecture : plein écran */
+function playOrFS(ch){ if(ch&&current&&current.url===ch.url&&!video.paused&&!fsEl()&&!xrSession){ enterFS(); return; } play(ch); }
 function play(ch){
   if(!ch) return;
   if(FREE_BLOCK){ freeCheck(); return; }
@@ -1190,7 +1202,7 @@ document.addEventListener('keydown',e=>{
   // liste
   if(ae===list&&!dlgOpen){
     if(dirOf==='up'||dirOf==='down'){ kbMove(dirOf==='down'?1:-1); done(); return; }
-    if(k==='Enter'||k===' '){ if(kbi>=0&&view[kbi]) play(view[kbi]); done(); return; }
+    if(k==='Enter'||k===' '){ if(kbi>=0&&view[kbi]) playOrFS(view[kbi]); done(); return; }
     if(k==='PageDown'){ kbMove(8); done(); return; }
     if(k==='PageUp'){ kbMove(-8); done(); return; }
   }
@@ -1868,7 +1880,7 @@ function homeData(){
   return hc={rm:fm.slice(0,24),rs:fs.slice(0,24),mc:by(fm),sc:by(fs)};
 }
 let heroKey='';
-const ownTile='<div class="tiles own"><button class="tile t-own" data-own="vid"><span class="ic">🎬</span><b>Mes vidéos</b><small>Lire un fichier vidéo (2D ou relief)</small></button><button class="tile t-own" data-own="img"><span class="ic">🖼️</span><b>Mes photos</b><small>Voir mes images (2D ou relief)</small></button></div>';
+const ownTile=''; const ownTileOld='<div class="tiles own"><button class="tile t-own" data-own="vid"><span class="ic">🎬</span><b>Mes vidéos</b><small>Lire un fichier vidéo (2D ou relief)</small></button><button class="tile t-own" data-own="img"><span class="ic">🖼️</span><b>Mes photos</b><small>Voir mes images (2D ou relief)</small></button></div>';
 function homeHtml(){
   if(!channels.length&&!mv.length&&!sv.length){
     return ownTile+`<div class="hero empty"><div class="bg"></div><div class="txt"><h2>Bienvenue ${esc(profile.name)}</h2><p>Ajoute ta playlist M3U ou ton compte Xtream pour retrouver la télé en direct, les films et les séries.</p><div class="btns">${profile.kid?'':'<button class="primary" id="heroAdd" data-open="cfg">+ Ajouter ma playlist</button>'}</div></div></div>`;
@@ -3711,14 +3723,15 @@ $('#btnVRHome').onclick=()=>{
 function setPT(v){ store.pt=!!v; localStorage.setItem('pt',v?'1':''); const b=$('#btnPT'); if(b) b.textContent=v?'👁 Fond réel : oui':'👁 Fond réel : non'; if(ui.open) drawPanel(); }
 $('#btnPT').onclick=()=>setPT(!store.pt);
 setPT(!!store.pt);
+$('#btnVR').classList.add('novr'); $('#btnVRHome').classList.add('novr');
 if(navigator.xr){
   navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
-    $('#btnVR').disabled=!ok; $('#btnVRHome').hidden=!ok;
+    $('#btnVR').disabled=!ok; $('#btnVRHome').hidden=!ok; if(ok){ $('#btnVR').classList.remove('novr'); $('#btnVRHome').classList.remove('novr'); }
     if(ok){ vrHint=' · Casque : poignée maintenue = déplacer l\'écran · les deux poignées + écarter/rapprocher les mains = agrandir/réduire · stick gauche ◀▶ = −/+10 s · clic stick = barre d\'avancement · X (manette gauche) ou pincement de la main gauche = ouvrir/fermer la tablette de réglages · stick gauche = naviguer, gâchette gauche = valider · rayon de la manette droite ou pincement main droite = cliquer · A/B chaîne suivante/précédente · Y muet · sticks : taille / distance (écran).'; setHint(); }
     else $('#btnVR').title='Ouvre cette page dans le navigateur du casque (Meta Quest Browser, Pico, Vision Pro…).';
   }).catch(()=>{});
 }else{ $('#btnVR').title='WebXR indisponible dans ce navigateur.'; }
-if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr){ /* appli Android : la VR s'ouvre dans le navigateur du casque, servi par l'appli elle-même */
+if(window.IPTVAndroid&&window.IPTVAndroid.openVR&&!navigator.xr&&/Quest|Oculus|Pico/i.test(navigator.userAgent)){ $('#btnVR').classList.remove('novr'); $('#btnVRHome').classList.remove('novr'); /* appli Android : la VR s'ouvre dans le navigateur du casque, servi par l'appli elle-même */
   const b=$('#btnVR'); b.disabled=false; b.textContent='🥽 VR (navigateur)'; b.title='Ouvre le lecteur dans le navigateur du casque pour la VR';
   $('#btnVRHome').hidden=false;
   b.onclick=()=>{ /* transmet profils + compte au navigateur (dans l'adresse locale, après le #) */
