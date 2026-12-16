@@ -545,7 +545,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.35.3', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.35.4', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2710,6 +2710,13 @@ function startGrab(ct){
   grab={ct,p0:new THREE.Vector3().setFromMatrixPosition(ct.matrixWorld),d:new THREE.Vector3()};
   hudShow('Déplace l\'écran','Relâche la poignée pour le poser',2500);
 }
+/* lissage : la main tremble et son mouvement est amplifié, on suit la cible avec un filtre pour un déplacement fluide */
+function grabSmooth(k,x,y,z){
+  if(!grab.cur){ grab.cur={k:group.scale.x||1,x:group.position.x,y:group.position.y,z:group.position.z}; }
+  const c=grab.cur, a=0.3;
+  c.k+=(k-c.k)*a; c.x+=(x-c.x)*a; c.y+=(y-c.y)*a; c.z+=(z-c.z)*a;
+  group.scale.setScalar(c.k); group.position.set(c.x,c.y,c.z);
+}
 function grabMove(){
   if(!grab) return;
   grab.ct.updateMatrixWorld(true);
@@ -2720,11 +2727,11 @@ function grabMove(){
     grab.ct2.updateMatrixWorld(true);
     const dd=new THREE.Vector3().setFromMatrixPosition(grab.ct2.matrixWorld).distanceTo(new THREE.Vector3().setFromMatrixPosition(grab.ct.matrixWorld));
     const k=clamp(dd/grab.dd0,0.25,4), nk=clamp(screenH*k,0.8,14)/screenH; grab.k=nk; // le zoom est borné
-    group.scale.setScalar(nk);
-    group.position.set(screenX*(1-nk)+grab.d.x*G,(1.6+screenY)*(1-nk)+grab.d.y*G,-dist*(1-nk)+grab.d.z*G);
+    grabSmooth(nk,screenX*(1-nk)+grab.d.x*G,(1.6+screenY)*(1-nk)+grab.d.y*G,-dist*(1-nk)+grab.d.z*G);
+    if(lob.visible) lobPlace();
     return;
   }
-  group.position.set(grab.d.x*G,grab.d.y*G,MODES[store.mode].g==='plane'?grab.d.z*G:0);
+  grabSmooth(1,grab.d.x*G,grab.d.y*G,MODES[store.mode].g==='plane'?grab.d.z*G:0);
   if(lob.visible) lobPlace(); // le menu d'accueil est posé sur l'écran : il suit la main
 }
 function endGrab(ct){
