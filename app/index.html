@@ -552,7 +552,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.3', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.4', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1348,6 +1348,8 @@ async function pairSend(){
     PAIR.st='Scanne ce QR avec le téléphone qui doit recevoir la playlist (valable 10 min).'; pairUi();
   }catch(e){ PAIR.st='Envoi impossible ('+e.message+')'; pairUi(); }
 }
+/* attend qu'un profil soit choisi (l'écran « Qui regarde ? » s'affiche d'abord) avant de charger une playlist reçue */
+function whenProfile(fn){ let n=0; const t=setInterval(()=>{ if(profile||++n>600){ clearInterval(t); if(profile) setTimeout(fn,800); } },500); }
 /* réception : page ouverte via le QR « #recv=ID.CLÉ » */
 async function pairRecv(id,keyB64){
   try{
@@ -1360,8 +1362,8 @@ async function pairRecv(id,keyB64){
     showMsg('Rien reçu : le QR code a expiré, génère-en un nouveau.');
   }catch(e){ showMsg('Réception impossible ('+e.message+')'); }
 }
-try{ const pp=localStorage.getItem('pendingPl'); if(pp){ localStorage.removeItem('pendingPl'); setTimeout(()=>{ showMsg('Playlist reçue, chargement…'); pairApply(JSON.parse(pp)); },1500); } }catch(e){}
-try{ const h=location.hash; if(h.startsWith('#recv=')){ const [rid,rk]=h.slice(6).split('.'); history.replaceState(null,'',location.pathname+location.search); if(/^[A-Z2-9]{8}$/.test(rid||'')&&rk) setTimeout(()=>pairRecv(rid,rk),1200); } }catch(e){}
+try{ const pp=localStorage.getItem('pendingPl'); if(pp){ localStorage.removeItem('pendingPl'); whenProfile(()=>{ showMsg('Playlist reçue, chargement…'); pairApply(JSON.parse(pp)); }); } }catch(e){}
+try{ const h=location.hash; if(h.startsWith('#recv=')){ const [rid,rk]=h.slice(6).split('.'); history.replaceState(null,'',location.pathname+location.search); if(/^[A-Z2-9]{8}$/.test(rid||'')&&rk) whenProfile(()=>pairRecv(rid,rk)); } }catch(e){}
 function ingest(text){
   const parsed=parseM3U(text);
   if(!parsed.length){ dlgMsg.textContent='Aucune chaîne trouvée dans cette playlist.'; return; }
