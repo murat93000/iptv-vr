@@ -93,6 +93,15 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(i, 77); } catch (Exception e) { fileCb = null; return false; }
                 return true;
             }
+            @Override public void onPermissionRequest(final android.webkit.PermissionRequest req) {
+                boolean cam = false;
+                for (String r : req.getResources()) if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) cam = true;
+                if (!cam) { req.deny(); return; }
+                if (android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    camReq = req;
+                    requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 78);
+                } else req.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            }
             @Override public void onShowCustomView(View v, CustomViewCallback cb) {
                 if (customView != null) { cb.onCustomViewHidden(); return; }
                 customView = v; customCb = cb;
@@ -137,6 +146,16 @@ public class MainActivity extends Activity {
         setIntent(in);
         String u = linkUrl(in);
         if (!u.equals(HOME)) web.loadUrl(u);
+    }
+
+    private android.webkit.PermissionRequest camReq;
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 78 && camReq != null) {
+            if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) camReq.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            else camReq.deny();
+            camReq = null;
+        }
     }
 
     private static boolean isQuest() {

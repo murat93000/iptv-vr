@@ -462,6 +462,7 @@ html.tv .cat{font-size:20px;min-height:64px}
     <div style="text-align:center"><canvas id="pairCv" width="260" height="260" style="background:#fff;border-radius:10px;max-width:100%"></canvas></div>
     <div id="pairSt" style="text-align:center;margin:8px 0;color:#9aa4bd;font-size:14px"></div>
     <div class="row2"><button id="pairNew">Nouveau QR code</button><button id="pairSendBtn">📤 Envoyer ma playlist ailleurs</button></div>
+    <div class="row2" style="margin-top:8px"><button id="pairScan">📷 Scanner un QR code</button></div>
   </div>
   <div id="dlgMsg"></div>
   <hr>
@@ -552,7 +553,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.7', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.8', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1283,6 +1284,38 @@ dlg.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
 });
 $('#pairNew').onclick=()=>pairStart();
 $('#pairSendBtn').onclick=()=>pairSend();
+// scanner de QR intégré : ouvre le lien de jumelage dans l'appli (évite Chrome)
+$('#pairScan').onclick=async()=>{
+  if(document.getElementById('scanOv')) return;
+  const ov=document.createElement('div'); ov.id='scanOv';
+  ov.style.cssText='position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font:15px system-ui';
+  ov.innerHTML='<video playsinline muted style="max-width:100%;max-height:70%"></video><div id="scanTx" style="margin:12px;text-align:center">Place le QR code devant la caméra</div><button id="scanX" style="padding:10px 22px;font-size:16px">Fermer</button>';
+  document.body.appendChild(ov);
+  const v=ov.querySelector('video'), tx=ov.querySelector('#scanTx'); let st=null, on=true;
+  const stop=()=>{ on=false; try{st&&st.getTracks().forEach(t=>t.stop());}catch(e){} ov.remove(); };
+  ov.querySelector('#scanX').onclick=stop;
+  try{
+    if(!window.jsQR) await new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src='lib/jsqr.js'; e.onload=ok; e.onerror=ko; document.head.appendChild(e); });
+    st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    v.srcObject=st; await v.play();
+  }catch(e){ tx.textContent='Caméra indisponible : autorise l\'accès à la caméra, ou scanne avec l\'appareil photo du téléphone.'; return; }
+  const cv=document.createElement('canvas'), cx=cv.getContext('2d',{willReadFrequently:true});
+  const tick=()=>{
+    if(!on) return;
+    if(v.videoWidth){
+      const k=Math.min(1,640/v.videoWidth); cv.width=v.videoWidth*k; cv.height=v.videoHeight*k;
+      cx.drawImage(v,0,0,cv.width,cv.height);
+      const r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);
+      if(r&&r.data){
+        if(/^https:\/\/kinovra\.fr\/lien\//.test(r.data)){ const u=r.data; stop(); location.href=u; return; }
+        tx.textContent='QR non reconnu : utilise celui affiché par Kinovra.';
+      }
+    }
+    setTimeout(tick,120);
+  };
+  tick();
+};
+
 
 /* ---------- jumelage : ajouter une playlist depuis un téléphone (QR code) ----------
    La télé/le casque génère un identifiant + une clé AES. Le QR contient l'adresse de la page téléphone avec ces deux valeurs
