@@ -572,7 +572,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.40.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.40.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -3740,14 +3740,22 @@ function pollInput(){
 }
 
 /* ---------- Speed Motion en lecture 2D (Premium) : mêmes shaders que la VR, affichés par-dessus la vidéo ---------- */
-let sm2On=false, sm2Raf=0, sm2Cv=null, sm2Ctx=null, sm2Ct=-1;
+const smMsg=t=>{ showMsg(t); setTimeout(()=>{ try{ hideMsg(); }catch(e){} },10000); };
+let sm2Frames=0, sm2Info='', sm2Chk=0, sm2On=false, sm2Raf=0, sm2Cv=null, sm2Ctx=null, sm2Ct=-1;
 function sm2Start(){
   if(sm2On) return true;
   try{ initThree(); renderer.setPixelRatio(1); }catch(e){ toast('Speed Motion indisponible sur cet appareil'); return false; }
   if(isTV&&!localStorage.getItem('smR')) store.smR=720;
   if(!sm2Cv){ sm2Cv=document.createElement('canvas'); sm2Cv.id='smCv'; $('#videoWrap').insertBefore(sm2Cv,$('#msg')); sm2Ctx=sm2Cv.getContext('2d'); }
   sm2Cv.style.display='block'; sm2On=true; document.documentElement.classList.add('sm2'); video.controls=false;
-  smAlloc(); smReset=true; sm2Raf=requestAnimationFrame(sm2Loop); return true;
+  smAlloc(); smReset=true; sm2Frames=0; sm2Raf=requestAnimationFrame(sm2Loop);
+  try{ const gl=renderer.getContext(); sm2Info=(gl.getParameter(gl.VERSION)||'')+' | '+((gl.getExtension('WEBGL_debug_renderer_info')&&gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))||''); }catch(e){}
+  clearTimeout(sm2Chk); sm2Chk=setTimeout(()=>{ // garde-fou : écran noir = la TV ne donne pas la vidéo au GPU
+    if(!sm2On||video.paused) return;
+    let black=true; try{ const w=sm2Cv.width,h=sm2Cv.height; if(w>10) for(const [a,b] of [[.5,.5],[.25,.3],[.75,.3],[.25,.7],[.75,.7],[.5,.15],[.5,.85]]){ const d=sm2Ctx.getImageData(w*a|0,h*b|0,1,1).data; if(d[0]+d[1]+d[2]>12){ black=false; break; } } }catch(e){}
+    if(sm2Frames<3||black){ sm2Stop(); store.sm=0; setSm(0); smBtn(); smMsg('Speed Motion impossible sur cet appareil ('+(sm2Frames<3?'aucune image calculée':'image noire')+') — '+sm2Info.slice(0,60)); }
+  },3500);
+  return true;
 }
 function sm2Stop(){ sm2On=false; cancelAnimationFrame(sm2Raf); if(sm2Cv) sm2Cv.style.display='none'; document.documentElement.classList.remove('sm2'); video.controls=!isTV; }
 function sm2Loop(t){
@@ -3761,8 +3769,8 @@ function sm2Loop(t){
     smCopyM.uniforms.map.value=smRT[2].texture; smQuad.material=smCopyM;
     const xe=renderer.xr.enabled; renderer.xr.enabled=false; renderer.setRenderTarget(null); renderer.render(smScene,smCam); renderer.xr.enabled=xe;
     if(sm2Cv.width!==w||sm2Cv.height!==h){ sm2Cv.width=w; sm2Cv.height=h; }
-    sm2Ctx.drawImage(c,0,0);
-  }catch(e){ console.warn('sm2',e); sm2Stop(); store.sm=0; smBtn(); toast('Speed Motion arrêté (erreur)'); }
+    sm2Ctx.drawImage(c,0,0); sm2Frames++;
+  }catch(e){ console.warn('sm2',e); sm2Stop(); store.sm=0; setSm(0); smBtn(); smMsg('Speed Motion arrêté : '+String(e&&e.message||e).slice(0,80)); }
 }
 function smBtn(){
   const b=$('#btnSM'); if(!b) return; const lock=licState()==='free';
