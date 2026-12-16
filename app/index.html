@@ -545,7 +545,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.35.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.35.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2000,7 +2000,7 @@ function setMode(k){
 }
 
 let gridObj=null, xrAR=false, xrSessAR=false, restartVR=false;
-const QAPP=params.get('meta')==='1'; /* appli Quest (APK) : la session reste en mode AR, le passthrough s'active sans quitter l'appli */
+const QAPP=params.get('meta')==='1', QDBG=true; /* diagnostic temporaire des poignées */ /* appli Quest (APK) : la session reste en mode AR, le passthrough s'active sans quitter l'appli */
 function applyPT(){ xrAR=xrSessAR&&!!store.pt; scene.background=xrAR?null:new THREE.Color(0x05060a); try{ renderer.setClearAlpha(xrAR?0:1); }catch(e){} try{ buildEnv(true); }catch(e){} }
 let renderer=null,scene,camera,group,vtex,hud,hudCtx,hudTex,hudUntil=0,xrSession=null;
 let panel,panelCtx,panelTex;
@@ -2704,8 +2704,9 @@ function startGrab(ct){
     grab.ct2=ct; grab.dd0=Math.max(0.05,new THREE.Vector3().setFromMatrixPosition(ct.matrixWorld).distanceTo(new THREE.Vector3().setFromMatrixPosition(grab.ct.matrixWorld))); grab.k=1;
     hudShow('Taille de l\'écran','Écarte ou rapproche les mains',2500); return;
   }
+  if(QDBG){ hudShow('Poignée détectée',(xrSessAR?'AR':'VR')+(ct.userData.isHand?' · main':' · manette')+(grab?' · déjà saisi':'')+(flatScreen()?'':' · écran 360'),1800); }
   if(!flatScreen()||grab||ct.userData.isHand) return;
-  const h=panelHit(ct); if(h) return;
+  const h=panelHit(ct); if(h){ if(QDBG) hudShow('Poignée refusée','le rayon touche la tablette',1800); return; }
   grab={ct,p0:new THREE.Vector3().setFromMatrixPosition(ct.matrixWorld),d:new THREE.Vector3()};
   hudShow('Déplace l\'écran','Relâche la poignée pour le poser',2500);
 }
