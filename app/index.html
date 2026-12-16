@@ -461,7 +461,7 @@ html.tv .cat{font-size:20px;min-height:64px}
     <p style="margin:0 0 8px;color:#c8d0e4;font-size:14px">Scanne ce QR code avec ton téléphone, colle ta playlist sur la page qui s'ouvre : elle arrive ici toute seule.</p>
     <div style="text-align:center"><canvas id="pairCv" width="260" height="260" style="background:#fff;border-radius:10px;max-width:100%"></canvas></div>
     <div id="pairSt" style="text-align:center;margin:8px 0;color:#9aa4bd;font-size:14px"></div>
-    <button id="pairNew">Nouveau QR code</button>
+    <div class="row2"><button id="pairNew">Nouveau QR code</button><button id="pairSendBtn">📤 Envoyer ma playlist ailleurs</button></div>
   </div>
   <div id="dlgMsg"></div>
   <hr>
@@ -552,7 +552,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1282,6 +1282,7 @@ dlg.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
   if(b.dataset.p==='pPair') pairStart();
 });
 $('#pairNew').onclick=()=>pairStart();
+$('#pairSendBtn').onclick=()=>pairSend();
 
 /* ---------- jumelage : ajouter une playlist depuis un téléphone (QR code) ----------
    La télé/le casque génère un identifiant + une clé AES. Le QR contient l'adresse de la page téléphone avec ces deux valeurs
@@ -1326,6 +1327,36 @@ async function pairApply(o){
   try{ if(L.tab==='pair'){ L.tab='home'; } }catch(e){}
   pairUi(); try{ if(dlg.open) dlg.close(); }catch(e){}
 }
+
+/* envoi inverse : cet appareil (qui a déjà la playlist) affiche un QR ; le téléphone qui le scanne reçoit la playlist (même chiffrement) */
+async function pairSend(){
+  pairStop();
+  const pl=xt?{x:{h:xt.host,u:xt.user,p:xt.pass}}:(jget('m3uurl','')?{m3u:jget('m3uurl','')}:null);
+  if(!pl){ PAIR.qr=null; PAIR.st='Aucune playlist enregistrée sur cet appareil : ajoute-la d\'abord.'; pairUi(); return; }
+  PAIR.st='Préparation…'; PAIR.qr=null; pairUi();
+  try{
+    if(!window.qrcode) await new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src='lib/qrcode.js'; e.onload=ok; e.onerror=ko; document.head.appendChild(e); });
+    const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', id=[...crypto.getRandomValues(new Uint8Array(8))].map(v=>A[v%32]).join(''), raw=crypto.getRandomValues(new Uint8Array(32));
+    const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']), iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(pl)))), all=new Uint8Array(12+ct.length); all.set(iv); all.set(ct,12);
+    const r=await fetch(LIC_API+'/pair/put',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,d:b64u(all)})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'refusé');
+    const q=qrcode(0,'M'); PAIR.url='https://kinovra.fr/app/#recv='+id+'.'+b64u(raw); q.addData(PAIR.url); q.make(); PAIR.qr=q; PAIR.id='';
+    PAIR.st='Scanne ce QR avec le téléphone qui doit recevoir la playlist (valable 10 min).'; pairUi();
+  }catch(e){ PAIR.st='Envoi impossible ('+e.message+')'; pairUi(); }
+}
+/* réception : page ouverte via le QR « #recv=ID.CLÉ » */
+async function pairRecv(id,keyB64){
+  try{
+    const key=await crypto.subtle.importKey('raw',unb64u(keyB64),'AES-GCM',false,['decrypt']);
+    for(let i=0;i<40;i++){
+      const r=await fetch(LIC_API+'/pair/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})}); const j=await r.json();
+      if(j.d){ const buf=unb64u(j.d), pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12)); showMsg('Playlist reçue, chargement…'); await pairApply(JSON.parse(new TextDecoder().decode(pt))); return; }
+      await new Promise(ok=>setTimeout(ok,1500));
+    }
+    showMsg('Rien reçu : le QR code a expiré, génère-en un nouveau.');
+  }catch(e){ showMsg('Réception impossible ('+e.message+')'); }
+}
+try{ const h=location.hash; if(h.startsWith('#recv=')){ const [rid,rk]=h.slice(6).split('.'); history.replaceState(null,'',location.pathname+location.search); if(/^[A-Z2-9]{8}$/.test(rid||'')&&rk) setTimeout(()=>pairRecv(rid,rk),1200); } }catch(e){}
 function ingest(text){
   const parsed=parseM3U(text);
   if(!parsed.length){ dlgMsg.textContent='Aucune chaîne trouvée dans cette playlist.'; return; }
@@ -1341,7 +1372,7 @@ async function loadUrl(url){
   dlgMsg.textContent='Téléchargement…';
   try{
     const r=await fetch(proxify(url)); if(!r.ok) throw new Error('HTTP '+r.status);
-    ingest(await r.text());
+    ingest(await r.text()); try{ if(!xt) jset('m3uurl',url); }catch(e){}
   }catch(e){
     dlgMsg.textContent='Échec ('+e.message+'). Probablement bloqué par CORS : télécharge le fichier et utilise l\'onglet « Fichier », ou renseigne un proxy CORS.';
   }
@@ -1440,7 +1471,7 @@ async function loadXtream(host,user,pass,say){
     const live=ls.map(s=>({name:s.name||'?',l:String(s.name||'').toLowerCase(),logo:s.stream_icon||'',group:lm.get(String(s.category_id))||'Divers',id:s.epg_channel_id||'',url:`${H}/live/${U}/${P}/${s.stream_id}.m3u8`}));
     const mov=vs.map(v=>({id:String(v.stream_id),name:v.name||'?',l:String(v.name||'').toLowerCase(),cat:vm.get(String(v.category_id))||'Divers',icon:v.stream_icon||'',rating:parseFloat(v.rating)||0,added:+v.added||0,ext:v.container_extension||'mp4',year:String(v.year||'').slice(0,4)}));
     const ser=ss.map(s=>({id:String(s.series_id),name:s.name||'?',l:String(s.name||'').toLowerCase(),cat:sm.get(String(s.category_id))||'Divers',icon:s.cover||'',plot:s.plot||'',rating:parseFloat(s.rating)||0,added:+s.last_modified||0,year:String(s.releaseDate||s.release_date||'').slice(0,4)}));
-    xt={host:H,user,pass}; jset('xt',xt);
+    xt={host:H,user,pass}; jset('xt',xt); try{ localStorage.removeItem('m3uurl'); }catch(e){}
     setCatalog({type:'xtream',live,movies:mov,series:ser});
   }catch(e){ xt=prev; throw e; }
 }

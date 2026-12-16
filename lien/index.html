@@ -15,6 +15,7 @@ input,textarea{width:100%;padding:14px;border-radius:12px;border:1px solid #232b
 </style></head><body><div class="c">
 <img class="logo" src="/logo.webp" alt="Kinovra">
 <h1>Envoyer ma playlist</h1><p class="s">Elle arrive toute seule sur ta télé, ton casque ou ton PC.</p>
+<div id="loc" class="p" style="margin-bottom:14px"><button class="go" id="useLoc" style="background:#1f7a4a">📲 Utiliser la playlist de mon appli Kinovra</button><p class="s" style="margin-top:8px">Trouvée sur ce téléphone. Ou saisis-en une autre ci-dessous.</p></div>
 <div class="tabs"><button class="on" data-p="m">Lien M3U</button><button data-p="x">Xtream</button></div>
 <div id="m" class="p on"><label>Lien de ta playlist</label><textarea id="u" rows="3" placeholder="https://…/playlist.m3u" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></div>
 <div id="x" class="p"><label>Serveur</label><input id="h" placeholder="http://serveur:port" autocapitalize="off" autocorrect="off">
@@ -26,22 +27,28 @@ input,textarea{width:100%;padding:14px;border-radius:12px;border:1px solid #232b
 <script>
 const API='https://kinovra-licence.mkmurat3.workers.dev', $=i=>document.getElementById(i);
 let tab='m'; document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ tab=b.dataset.p; document.querySelectorAll('[data-p]').forEach(x=>x.classList.toggle('on',x===b)); document.querySelectorAll('.p').forEach(p=>p.classList.toggle('on',p.id===tab)); });
+let LOC=null; try{ const x=JSON.parse(localStorage.getItem('xt')||'null'), m=JSON.parse(localStorage.getItem('m3uurl')||'null'); if(x&&x.host) LOC={x:{h:x.host,u:x.user,p:x.pass}}; else if(m) LOC={m3u:m}; }catch(e){}
+if(LOC) $('loc').classList.add('on');
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const say=(t,c)=>{ $('msg').textContent=t; $('msg').className='m '+(c||''); };
 const H=location.hash.slice(1).split('.'); const ID=H[0], KEY=H[1];
 if(!/^[A-Z2-9]{8}$/.test(ID||'')||!KEY){ say('Lien incomplet : scanne à nouveau le QR code affiché sur ta télé.','er'); $('go').disabled=true; }
-$('go').onclick=async()=>{
+$('useLoc').onclick=()=>send(Object.assign({},LOC,$('k').value.trim()?{code:$('k').value.trim()}:{}));
+$('go').onclick=()=>{
   const o={}; const code=$('k').value.trim(); if(code) o.code=code;
   if(tab==='m'){ const u=$('u').value.trim(); if(!/^https?:\/\//i.test(u)&&!code){ say('Colle le lien de ta playlist (il commence par http).','er'); return; } if(u) o.m3u=u; }
   else{ const h=$('h').value.trim(); if(h){ o.x={h:/^https?:/i.test(h)?h:'http://'+h,u:$('n').value.trim(),p:$('w').value}; } else if(!code){ say('Entre le serveur, l\'identifiant et le mot de passe.','er'); return; } }
-  $('go').disabled=true; say('Envoi…');
+  send(o);
+};
+async function send(o){
+  $('go').disabled=true; $('useLoc').disabled=true; say('Envoi…');
   try{
     const key=await crypto.subtle.importKey('raw',unb64u(KEY),'AES-GCM',false,['encrypt']), iv=crypto.getRandomValues(new Uint8Array(12));
     const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o)))), all=new Uint8Array(12+ct.length); all.set(iv); all.set(ct,12);
     const r=await fetch(API+'/pair/put',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:ID,d:b64u(all)})}); const j=await r.json();
-    if(!j.ok){ say(j.error==='deja utilise'?'Ce QR code a déjà servi : génères-en un nouveau sur ta télé.':'Envoi impossible : '+(j.error||r.status),'er'); $('go').disabled=false; return; }
+    if(!j.ok){ say(j.error==='deja utilise'?'Ce QR code a déjà servi : génères-en un nouveau sur ta télé.':'Envoi impossible : '+(j.error||r.status),'er'); $('go').disabled=false; $('useLoc').disabled=false; return; }
     say('Envoyé ✓ Regarde ta télé : la playlist arrive.','ok');
-  }catch(e){ say('Envoi impossible ('+e.message+')','er'); $('go').disabled=false; }
-};
+  }catch(e){ say('Envoi impossible ('+e.message+')','er'); $('go').disabled=false; $('useLoc').disabled=false; }
+}
 </script></body></html>
