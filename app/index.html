@@ -553,7 +553,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.9', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.10', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1290,7 +1290,7 @@ $('#pairScan').onclick=async()=>{
   const ov=document.createElement('div'); ov.id='scanOv';
   ov.style.cssText='position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font:15px system-ui';
   ov.innerHTML='<video playsinline muted style="max-width:100%;max-height:70%"></video><div id="scanTx" style="margin:12px;text-align:center">Place le QR code devant la caméra</div><button id="scanX" style="padding:10px 22px;font-size:16px">Fermer</button>';
-  document.body.appendChild(ov);
+  ($('#dlg').open?$('#dlg'):document.body).appendChild(ov);
   const v=ov.querySelector('video'), tx=ov.querySelector('#scanTx'); let st=null, on=true;
   const stop=()=>{ on=false; try{st&&st.getTracks().forEach(t=>t.stop());}catch(e){} ov.remove(); };
   ov.querySelector('#scanX').onclick=stop;
