@@ -438,6 +438,7 @@ html.tv .cat{font-size:20px;min-height:64px}
     <button data-p="pFile">Fichier</button>
     <button data-p="pText">Coller</button>
     <button data-p="pX">Xtream</button>
+    <button data-p="pPair">📱 Téléphone</button>
   </div>
   <div id="pUrl" class="panel on">
     <input id="inUrl" placeholder="https://exemple.com/playlist.m3u">
@@ -455,6 +456,12 @@ html.tv .cat{font-size:20px;min-height:64px}
     <input id="xUser" placeholder="Identifiant" autocomplete="off">
     <input id="xPass" placeholder="Mot de passe" type="password" autocomplete="off">
     <button id="goX" class="primary">Charger</button>
+  </div>
+  <div id="pPair" class="panel">
+    <p style="margin:0 0 8px;color:#c8d0e4;font-size:14px">Scanne ce QR code avec ton téléphone, colle ta playlist sur la page qui s'ouvre : elle arrive ici toute seule.</p>
+    <div style="text-align:center"><canvas id="pairCv" width="260" height="260" style="background:#fff;border-radius:10px;max-width:100%"></canvas></div>
+    <div id="pairSt" style="text-align:center;margin:8px 0;color:#9aa4bd;font-size:14px"></div>
+    <button id="pairNew">Nouveau QR code</button>
   </div>
   <div id="dlgMsg"></div>
   <hr>
@@ -545,7 +552,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.35.4', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1272,7 +1279,53 @@ $('#dlgClose').onclick=()=>dlg.close();
 dlg.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
   dlg.querySelectorAll('[data-p]').forEach(x=>x.classList.toggle('on',x===b));
   dlg.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===b.dataset.p));
+  if(b.dataset.p==='pPair') pairStart();
 });
+$('#pairNew').onclick=()=>pairStart();
+
+/* ---------- jumelage : ajouter une playlist depuis un téléphone (QR code) ----------
+   La télé/le casque génère un identifiant + une clé AES. Le QR contient l'adresse de la page téléphone avec ces deux valeurs
+   dans la partie « # » (jamais envoyée à un serveur). Le téléphone chiffre sa playlist avec la clé et la dépose 10 min sur le serveur,
+   la télé la récupère, la déchiffre et la supprime du serveur. Le serveur ne voit donc jamais les identifiants. */
+const PAIR={id:'',key:null,qr:null,url:'',st:'',t:0,timer:null}; window.__pair=PAIR;
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+function pairUi(){
+  const st=$('#pairSt'); if(st) st.textContent=PAIR.st;
+  const cv=$('#pairCv'); if(cv&&PAIR.qr){ const n=PAIR.qr.getModuleCount(), k=Math.floor(cv.width/(n+4)), o=Math.floor((cv.width-n*k)/2), c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.fillStyle='#000'; for(let r=0;r<n;r++) for(let q=0;q<n;q++) if(PAIR.qr.isDark(r,q)) c.fillRect(o+q*k,o+r*k,k,k); }
+  try{ if(lob.visible&&L.tab==='pair') lobDraw(); }catch(e){}
+}
+function pairStop(){ if(PAIR.timer){ clearInterval(PAIR.timer); PAIR.timer=null; } }
+async function pairStart(){
+  pairStop(); PAIR.st='Préparation…'; PAIR.qr=null; pairUi();
+  try{
+    if(!window.qrcode) await new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src='lib/qrcode.js'; e.onload=ok; e.onerror=ko; document.head.appendChild(e); });
+    const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r=crypto.getRandomValues(new Uint8Array(8)); PAIR.id=[...r].map(v=>A[v%32]).join('');
+    const raw=crypto.getRandomValues(new Uint8Array(32)); PAIR.key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+    const q=qrcode(0,'M'); PAIR.url='https://kinovra.fr/lien/#'+PAIR.id+'.'+b64u(raw); q.addData(PAIR.url); q.make(); PAIR.qr=q;
+    PAIR.st='En attente de ton téléphone…'; PAIR.t=Date.now(); pairUi();
+    const id=PAIR.id; PAIR.timer=setInterval(()=>pairPoll(id),2500);
+  }catch(e){ PAIR.st='Impossible de préparer le QR code ('+e.message+')'; pairUi(); }
+}
+async function pairPoll(id){
+  if(id!==PAIR.id){ return; }
+  if(Date.now()-PAIR.t>600000){ pairStop(); PAIR.st='QR code expiré : génère-en un nouveau.'; pairUi(); return; }
+  try{
+    const r=await fetch(LIC_API+'/pair/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})}); const j=await r.json();
+    if(!j.d) return;
+    pairStop();
+    const buf=unb64u(j.d), pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},PAIR.key,buf.slice(12));
+    const o=JSON.parse(new TextDecoder().decode(pt)); PAIR.st='Reçu ✓ chargement…'; pairUi(); await pairApply(o);
+  }catch(e){ PAIR.st='Échec de la réception : '+e.message; pairUi(); }
+}
+async function pairApply(o){
+  if(o.code) try{ await licActivate(String(o.code)); }catch(e){}
+  if(o.m3u){ $('#inUrl').value=String(o.m3u); await loadUrl(String(o.m3u)); }
+  else if(o.x&&o.x.h){ $('#xHost').value=String(o.x.h); $('#xUser').value=String(o.x.u||''); $('#xPass').value=String(o.x.p||''); await $('#goX').onclick(); }
+  PAIR.st='Terminé ✓'; toast('Playlist reçue depuis ton téléphone');
+  try{ if(L.tab==='pair'){ L.tab='home'; } }catch(e){}
+  pairUi(); try{ if(dlg.open) dlg.close(); }catch(e){}
+}
 function ingest(text){
   const parsed=parseM3U(text);
   if(!parsed.length){ dlgMsg.textContent='Aucune chaîne trouvée dans cette playlist.'; return; }
@@ -3131,7 +3184,7 @@ function lobDraw(){
   const bt=(id,lbl,bx,by,bw,bh,o={})=>{ const b={id,x:bx,y:by,w:bw,h:bh}; L.btns.push(b); rr(x,bx,by,bw,bh,o.r||16,o.on?'#2b4fd6':(L.hover===id?'#3b6cff':(o.bg||'#161c2c'))); x.fillStyle=o.col||'#fff'; x.font=(o.fs||30)+'px system-ui,sans-serif'; x.textAlign=o.left?'left':'center'; x.fillText(lbl,o.left?bx+24:bx+bw/2,by+bh/2); x.textAlign='left'; };
   // rail gauche
   rr(x,0,0,LRAIL,LH,56,'#0b0f19'); if(brandK.complete&&brandK.naturalWidth) x.drawImage(brandK,22,16,66,66); x.fillStyle='#fff'; x.font='800 38px system-ui,sans-serif'; x.fillText('Kinovra',100,50);
-  [['home','🏠','Accueil'],['live','📺','Direct'],['movies','🎬','Films'],['series','📚','Séries'],['own','📁','Mes fichiers'],['ctry','🌍','Pays'],['env','🎨','Ambiance'],['set','⚙️','Réglages']].forEach((t,i)=>bt('tab:'+t[0],t[1]+'  '+t[2],20,100+i*80,LRAIL-40,70,{on:L.tab===t[0],left:true,fs:27}));
+  [['home','🏠','Accueil'],['live','📺','Direct'],['movies','🎬','Films'],['series','📚','Séries'],['own','📁','Mes fichiers'],['ctry','🌍','Pays'],['env','🎨','Ambiance'],['pair','📱','Playlist'],['set','⚙️','Réglages']].forEach((t,i)=>bt('tab:'+t[0],t[1]+'  '+t[2],20,96+i*72,LRAIL-40,64,{on:L.tab===t[0],left:true,fs:27}));
   bt('lclose','✕  Fermer',20,LH-112,LRAIL-40,80,{bg:'#3a1a20',left:true,fs:28});
   const cx=LRAIL+34, cw=LW-LRAIL-68;
   const head=(t,sub)=>{ x.fillStyle='#fff'; x.font='700 46px system-ui,sans-serif'; x.fillText(clip(t,40),cx,66); if(sub){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText(clip(sub,70),cx,112); } };
@@ -3148,7 +3201,7 @@ function lobDraw(){
     const tw=(cw-3*22)/4; T.forEach((t,i)=>{ const b={id:'tab:'+t[0],x:cx+i*(tw+22),y:150,w:tw,h:210}; L.btns.push(b); rr(x,b.x,b.y,b.w,b.h,24,L.hover===b.id?'#3b6cff':t[4]); x.fillStyle='#fff'; x.font='64px system-ui,sans-serif'; x.fillText(t[1],b.x+26,b.y+66); x.font='700 36px system-ui,sans-serif'; x.fillText(t[2],b.x+26,b.y+140); x.fillStyle='rgba(255,255,255,.75)'; x.font='24px system-ui,sans-serif'; x.fillText(t[3],b.x+26,b.y+180); });
     x.fillStyle='#fff'; x.font='700 34px system-ui,sans-serif'; x.fillText('Reprendre la lecture',cx,412);
     L.resume=contItems().slice(0,6);
-    if(!channels.length&&!mv.length&&!sv.length){ x.fillStyle='#ffb454'; x.font='28px system-ui,sans-serif'; x.fillText('Aucune playlist : appuie sur ✕ Fermer, puis « + Playlist » pour en ajouter une.',cx,470); }
+    if(!channels.length&&!mv.length&&!sv.length){ x.fillStyle='#ffb454'; x.font='28px system-ui,sans-serif'; x.fillText('Aucune playlist : ouvre l\'onglet 📱 Playlist (à gauche) et scanne le QR code.',cx,470); }
     if(!L.resume.length){ x.fillStyle='#9aa4bd'; x.font='26px system-ui,sans-serif'; x.fillText('Rien en cours : lance un film, une série ou une chaîne.',cx,520); }
     L.resume.forEach((e,i)=>poster(e.icon,e.name+(e.sub?' · '+e.sub:''),cx+i*((cw-5*18)/6+18),446,(cw-5*18)/6,270,'rs:'+i,e.d?e.t/e.d:0));
   }else if(L.tab==='live'){
@@ -3184,6 +3237,16 @@ function lobDraw(){
   }else if(L.tab==='env'){
     head('Ambiance','Décor autour de l\'écran');
     ENVS.forEach((e,i)=>{ const bw=(cw-24)/2, bx=cx+(i%2)*(bw+24), by=140+Math.floor(i/2)*218; const b={id:'env:'+e[0],x:bx,y:by,w:bw,h:200}; L.btns.push(b); rr(x,bx,by,bw,200,26,store.env===e[0]?'#2b4fd6':(L.hover===b.id?'#3b6cff':'#161c2c')); x.fillStyle='#fff'; x.font='64px system-ui,sans-serif'; x.fillText(e[1],bx+30,by+72); x.font='700 34px system-ui,sans-serif'; x.fillText(e[2],bx+30,by+142); if(store.env===e[0]){ x.fillStyle='#a8c0ff'; x.font='22px system-ui,sans-serif'; x.fillText('✓ Actuel',bx+30,by+176); } });
+  }else if(L.tab==='pair'){
+    head('Ajouter une playlist','Avec ton téléphone : rien à taper au clavier');
+    const n=PAIR.qr?PAIR.qr.getModuleCount():0, S=520, k=n?Math.floor(S/(n+4)):0, o=n?Math.floor((S-n*k)/2):0, qx=cx+10, qy=150;
+    rr(x,qx,qy,S,S,18,'#fff'); if(n){ x.fillStyle='#000'; for(let r=0;r<n;r++) for(let q=0;q<n;q++) if(PAIR.qr.isDark(r,q)) x.fillRect(qx+o+q*k,qy+o+r*k,k,k); }
+    x.fillStyle='#fff'; x.font='700 32px system-ui,sans-serif'; x.fillText('1. Scanne le QR code',qx+S+50,190); x.fillText('avec l\'appareil photo du téléphone',qx+S+50,232);
+    x.fillText('2. Colle ta playlist (lien M3U',qx+S+50,320); x.fillText('ou identifiants Xtream)',qx+S+50,362);
+    x.fillText('3. Appuie sur Envoyer',qx+S+50,450);
+    x.fillStyle='#9aa4bd'; x.font='24px system-ui,sans-serif'; x.fillText('Chiffré : même Kinovra ne peut pas lire tes identifiants.',qx+S+50,510);
+    x.fillStyle=PAIR.st.indexOf('✓')>0?'#5bd68a':'#ffb454'; x.font='700 30px system-ui,sans-serif'; x.fillText(clip(PAIR.st||'',34),qx+S+50,590);
+    bt('pairnew','Nouveau QR code',qx+S+50,640,360,70,{fs:26});
   }else if(L.tab==='set'){
     head('Réglages','Image et intelligence artificielle');
     x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Netteté (appliquée à la prochaine entrée en VR) — plus net = plus de charge',cx,190);
@@ -3204,7 +3267,8 @@ function lobSelectCat(i){
 function lobPlayMovie(it){ const key='m:'+it.id, h=hist[key], at=h&&!h.done&&h.t>20?h.t:0; lobbyToggle(false); playVod({kind:'movie',key,name:it.name,sub:'',icon:it.icon,url:movieUrl(it),favKey:key,list:null,idx:0},at); }
 function lobAct(id){
   if(id==='lclose'){ lobbyToggle(false,true); return; }
-  if(id.startsWith('tab:')){ L.tab=id.slice(4); L.view='cats'; L.page=0; L.eps=null; }
+  if(id==='pairnew'){ pairStart(); return; }
+  if(id.startsWith('tab:')){ L.tab=id.slice(4); L.view='cats'; L.page=0; L.eps=null; if(L.tab==='pair'&&(!PAIR.timer||Date.now()-PAIR.t>590000)) pairStart(); }
   else if(id==='pg-') L.page--; else if(id==='pg+') L.page++;
   else if(id==='lback'){ if(L.tab==='series'&&L.view==='eps') L.view='list'; else L.view='cats'; L.page=0; }
   else if(id.startsWith('lc:')){ const e=liveCats()[+id.slice(3)]; if(e&&e.id.startsWith('k:')){ const k=e.id.slice(2); L.items=sideChans(k); L.title=e.name; L.view='list'; L.page=0; } }

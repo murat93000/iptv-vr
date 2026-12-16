@@ -1,4 +1,4 @@
-// Kinovra - serveur de licences (Cloudflare Worker + KV). Secrets: STRIPE_KEY, SIGN_SECRET. Var: PAYMENT_LINK_ID. KV: LIC
+// Kinovra - serveur de licences et jumelage (pair/put, pair/get : donnees chiffrees cote client, 10 min) (Cloudflare Worker + KV). Secrets: STRIPE_KEY, SIGN_SECRET. Var: PAYMENT_LINK_ID. KV: LIC
 const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
 const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{'Content-Type':'application/json',...CORS}});
 const B32='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', RX=/^KV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
@@ -24,6 +24,15 @@ export default{
       const code=await mkCode(env.SIGN_SECRET,sid);
       if(!(await env.LIC.get('c:'+code))) await env.LIC.put('c:'+code,JSON.stringify({sid,devs:[],t:Date.now()}));
       return J({code});
+    }
+    if(u.pathname==='/pair/put'||u.pathname==='/pair/get'){
+      const id=String(b.id||''); if(!/^[A-Z2-9]{8}$/.test(id)) return J({ok:false,error:'id invalide'},400);
+      if(u.pathname==='/pair/put'){
+        const d=String(b.d||''); if(!d||d.length>6000) return J({ok:false,error:'donnees invalides'},400);
+        if(await env.LIC.get('p:'+id)) return J({ok:false,error:'deja utilise'},409);
+        await env.LIC.put('p:'+id,d,{expirationTtl:600}); return J({ok:true});
+      }
+      const d=await env.LIC.get('p:'+id); if(d) await env.LIC.delete('p:'+id); return J({ok:true,d:d||null});
     }
     const code=String(b.code||'').trim().toUpperCase(), dev=String(b.dev||'').slice(0,64);
     if(!RX.test(code)) return J({ok:false,error:'code invalide'},400);
