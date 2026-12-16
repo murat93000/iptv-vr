@@ -552,7 +552,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.4', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.5', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1323,7 +1323,14 @@ async function pairApply(o){
   if(o.code) try{ await licActivate(String(o.code)); }catch(e){}
   if(o.m3u){ $('#inUrl').value=String(o.m3u); await loadUrl(String(o.m3u)); }
   else if(o.x&&o.x.h){ $('#xHost').value=String(o.x.h); $('#xUser').value=String(o.x.u||''); $('#xPass').value=String(o.x.p||''); await $('#goX').onclick(); }
-  PAIR.st='Terminé ✓'; toast('Playlist reçue depuis ton téléphone');
+  await new Promise(ok=>setTimeout(ok,4000));
+  if(!allLive.length&&!mv.length&&!sv.length){
+    const why=dlgMsg.textContent||'';
+    PAIR.st='Reçue, mais impossible de la charger ici'; try{ pairUi(); }catch(e){}
+    showMsg('Playlist reçue mais non chargée'+(why?' ('+why.slice(0,90)+')':'')+'. Ton fournisseur est probablement en « http » : un navigateur sur une page https le bloque. Utilise Kinovra pour PC ou l\'appli Android.');
+    try{ if(dlg.open) dlg.close(); }catch(e){} return;
+  }
+  PAIR.st='Terminé ✓'; toast('Playlist reçue');
   try{ if(L.tab==='pair'){ L.tab='home'; } }catch(e){}
   pairUi(); try{ if(dlg.open) dlg.close(); }catch(e){}
 }
