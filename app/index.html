@@ -545,7 +545,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.34.1', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.34.2', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1999,7 +1999,9 @@ function setMode(k){
   if(MODES[k].q===2&&renderer) loadNeural();
 }
 
-let gridObj=null, xrAR=false, restartVR=false;
+let gridObj=null, xrAR=false, xrSessAR=false, restartVR=false;
+const QAPP=params.get('meta')==='1'; /* appli Quest (APK) : la session reste en mode AR, le passthrough s'active sans quitter l'appli */
+function applyPT(){ xrAR=xrSessAR&&!!store.pt; scene.background=xrAR?null:new THREE.Color(0x05060a); try{ renderer.setClearAlpha(xrAR?0:1); }catch(e){} try{ buildEnv(true); }catch(e){} }
 let renderer=null,scene,camera,group,vtex,hud,hudCtx,hudTex,hudUntil=0,xrSession=null;
 let panel,panelCtx,panelTex;
 let screenH=3, dist=4, screenY=0, screenX=0;
@@ -3356,7 +3358,7 @@ function act(id){
   else if(id==='sdn'){ screenY=clamp(screenY-0.15,-3,8); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
   else if(id==='smin'){ screenH=clamp(screenH-0.3,0.6,12); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
   else if(id==='splus'){ screenH=clamp(screenH+0.3,0.6,12); if(MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen(); }
-  else if(id==='pt'){ if(performance.now()<(ui.ptLock||0)) return; ui.ptLock=performance.now()+4000; setPT(!store.pt); if(xrSession){ restartVR=true; xrSession.end(); } return; }
+  else if(id==='pt'){ if(performance.now()<(ui.ptLock||0)) return; ui.ptLock=performance.now()+4000; setPT(!store.pt); if(xrSession){ if(QAPP&&xrSessAR){ applyPT(); } else { restartVR=true; xrSession.end(); } } return; }
   else if(id==='exit'){ if(xrSession) xrSession.end(); return; }
   else if(id==='up') ui.scroll=Math.max(0,ui.scroll-PAGE);
   else if(id==='down') ui.scroll=Math.min(Math.max(0,(vodCtx?(vodCtx.list||[]):view).length-PAGE),ui.scroll+PAGE);
@@ -3442,8 +3444,8 @@ async function toggleVR(){
   try{
     initThree(); buildScreen();
     let mode='immersive-vr';
-    if(store.pt){ let ok=false; try{ ok=await navigator.xr.isSessionSupported('immersive-ar'); }catch(e){} if(ok) mode='immersive-ar'; else showMsg('Fond réel (passthrough) non disponible dans ce navigateur : VR classique.'); }
-    xrAR=mode==='immersive-ar'; scene.background=xrAR?null:new THREE.Color(0x05060a); gridObj.visible=!xrAR; group.visible=true; lob.visible=false; lobPaused=false; buildEnv(true); renderer.setClearAlpha(xrAR?0:1);
+    if(store.pt||QAPP){ let ok=false; try{ ok=await navigator.xr.isSessionSupported('immersive-ar'); }catch(e){} if(ok) mode='immersive-ar'; else if(store.pt) showMsg('Fond réel (passthrough) non disponible dans ce navigateur : VR classique.'); }
+    xrSessAR=mode==='immersive-ar'; xrAR=xrSessAR&&(!QAPP||!!store.pt); scene.background=xrAR?null:new THREE.Color(0x05060a); gridObj.visible=!xrAR; group.visible=true; lob.visible=false; lobPaused=false; buildEnv(true); renderer.setClearAlpha(xrAR?0:1);
     applySharp(); try{ renderer.xr.setFramebufferScaleFactor([1,1.25,1.5][store.sharp]||1); }catch(e){}
     const s=await navigator.xr.requestSession(mode,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
     xrSession=s;
