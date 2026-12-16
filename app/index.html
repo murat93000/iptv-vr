@@ -854,7 +854,7 @@ async function licCheck(){ // à chaque lancement : le code est-il toujours vala
   const o=licGet(); if(!o.prem||!o.code||!LIC_API) return;
   try{ const j=await licApi('/activate',{code:o.code,dev:licDevId(),name:licDevName()});
     if(j&&j.ok) return;
-    if(j&&(j._s===403||j._s===404)){ o.prem=false; delete o.code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); toast(j.error==='6 appareils maximum'?'Premium retiré : ce code est déjà utilisé sur 6 appareils.':'Ce code Premium n\'est plus valable.'); }
+    if(j&&(j._s===403||j._s===404)){ o.prem=false; delete o.code; localStorage.setItem('lic',JSON.stringify(o)); licUI(); toast(j.error==='3 appareils maximum'?'Premium retiré : ce code est déjà utilisé sur 3 appareils.':'Ce code Premium n\'est plus valable.'); }
   }catch(e){} // hors ligne : on garde le Premium
 }
 async function licDevices(){

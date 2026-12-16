@@ -43,7 +43,7 @@ export default{
       if(!dev) return J({ok:false,error:'appareil inconnu'},400);
       const n=String(b.name||'Appareil').slice(0,40), i=o.devs.findIndex(x=>x.id===dev);
       if(i>=0){ o.devs[i].t=Date.now(); o.devs[i].n=n; }
-      else if(o.devs.length>=6) return J({ok:false,error:'6 appareils maximum',devices:o.devs.map(x=>({id:x.id,n:x.n,t:x.t}))},403);
+      else if(o.devs.length>=3) return J({ok:false,error:'3 appareils maximum',devices:o.devs.map(x=>({id:x.id,n:x.n,t:x.t}))},403);
       else o.devs.push({id:dev,n,t:Date.now()});
       await env.LIC.put('c:'+code,JSON.stringify(o)); return J({ok:true});
     }
