@@ -545,7 +545,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.35.1', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.35.2', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2714,6 +2714,7 @@ function grabMove(){
   if(!grab) return;
   grab.ct.updateMatrixWorld(true);
   grab.d.setFromMatrixPosition(grab.ct.matrixWorld).sub(grab.p0);
+  if(QDBG){ const n=performance.now(); if(n>(grab.dbgT||0)){ grab.dbgT=n+400; hudShow('main '+grab.d.x.toFixed(2)+' '+grab.d.y.toFixed(2)+' '+grab.d.z.toFixed(2),'écran '+(group.visible?'visible':'caché')+' · lobby '+(lob.visible?'oui':'non')+' · enfants '+group.children.length+' · pos '+group.position.x.toFixed(2)+' '+group.position.y.toFixed(2),600); } }
   const G=clamp(dist*0.9,2,10); // la main bouge peu, l'écran est loin : on amplifie
   if(grab.ct2){
     grab.ct2.updateMatrixWorld(true);
