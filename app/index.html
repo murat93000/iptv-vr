@@ -571,7 +571,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.40.2', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.40.3', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -606,7 +606,7 @@ const AUTO_TV=/(SMART-?TV|SmartTV|Tizen|Web0S|WebOS|HbbTV|NetCast|VIDAA|BRAVIA|A
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 let isTV=false, ROW=56, vrHint='';
 function setHint(){
-  const base=isTV?'Télécommande : ▲ ▼ ◀ ▶ naviguer · OK choisir · OK long = favori/dossier · CH+ / CH− zapper · Retour : quitter le plein écran.'
+  const base=isTV?'Télécommande : ▲ ▼ ◀ ▶ naviguer · OK choisir · ▶ sur une chaîne ou catégorie = favori/dossier · CH+ / CH− zapper · Retour : quitter le plein écran.'
     :isTouch()?'Touche une chaîne pour la lire · ⛶ plein écran (glisse vers le haut/bas pour zapper) · 🥽 VR avec un casque.'
     :'Clavier : Espace lecture · F plein écran · M muet · N / P chaîne suivante / précédente · / recherche · V VR.';
   $('#hint').textContent=base+vrHint;
@@ -1216,6 +1216,11 @@ document.addEventListener('keydown',e=>{
     if(k==='Enter'&&ae.id==='search'){ list.focus(); done(); }
     else if(dirOf==='up'||dirOf==='down'){ spatialMove(dirOf); done(); }
     return;
+  }
+  // catégorie sélectionnée à la télécommande : ▶ (ou Menu / appui long OK) = ranger dans un dossier
+  if(!dlgOpen&&ae&&ae.classList&&ae.classList.contains('cat')){
+    const cf=ae.querySelector('[data-cf]');
+    if(cf&&(dirOf==='right'||k==='ContextMenu'||k==='Menu'||k==='Info'||c===82||c===165||((k==='Enter')&&e.repeat))){ openFolderDlg({kind:'cat',key:cf.dataset.cf,label:'Catégorie : '+cf.dataset.cf}); done(); return; }
   }
   // plein écran : zapping et volume à la télécommande
   if(fs&&!dlgOpen){
