@@ -552,7 +552,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.36.2', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.36.3', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1344,7 +1344,7 @@ async function pairSend(){
     const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']), iv=crypto.getRandomValues(new Uint8Array(12));
     const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(pl)))), all=new Uint8Array(12+ct.length); all.set(iv); all.set(ct,12);
     const r=await fetch(LIC_API+'/pair/put',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,d:b64u(all)})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'refusé');
-    const q=qrcode(0,'M'); PAIR.url='https://kinovra.fr/app/#recv='+id+'.'+b64u(raw); q.addData(PAIR.url); q.make(); PAIR.qr=q; PAIR.id='';
+    const q=qrcode(0,'M'); PAIR.url='https://kinovra.fr/lien/?recv#'+id+'.'+b64u(raw); q.addData(PAIR.url); q.make(); PAIR.qr=q; PAIR.id='';
     PAIR.st='Scanne ce QR avec le téléphone qui doit recevoir la playlist (valable 10 min).'; pairUi();
   }catch(e){ PAIR.st='Envoi impossible ('+e.message+')'; pairUi(); }
 }
@@ -1360,6 +1360,7 @@ async function pairRecv(id,keyB64){
     showMsg('Rien reçu : le QR code a expiré, génère-en un nouveau.');
   }catch(e){ showMsg('Réception impossible ('+e.message+')'); }
 }
+try{ const pp=localStorage.getItem('pendingPl'); if(pp){ localStorage.removeItem('pendingPl'); setTimeout(()=>{ showMsg('Playlist reçue, chargement…'); pairApply(JSON.parse(pp)); },1500); } }catch(e){}
 try{ const h=location.hash; if(h.startsWith('#recv=')){ const [rid,rk]=h.slice(6).split('.'); history.replaceState(null,'',location.pathname+location.search); if(/^[A-Z2-9]{8}$/.test(rid||'')&&rk) setTimeout(()=>pairRecv(rid,rk),1200); } }catch(e){}
 function ingest(text){
   const parsed=parseM3U(text);

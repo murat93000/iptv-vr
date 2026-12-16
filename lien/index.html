@@ -16,17 +16,35 @@ input,textarea{width:100%;padding:14px;border-radius:12px;border:1px solid #232b
 <img class="logo" src="/logo.webp" alt="Kinovra">
 <h1>Envoyer ma playlist</h1><p class="s">Elle arrive toute seule sur ta télé, ton casque ou ton PC.</p>
 <div id="loc" class="p" style="margin-bottom:14px"><button class="go" id="useLoc" style="background:#1f7a4a">📲 Utiliser la playlist de mon appli Kinovra</button><p class="s" style="margin-top:8px">Trouvée sur ce téléphone. Ou saisis-en une autre ci-dessous.</p></div>
+<div id="rcv" class="p" style="text-align:center"><p id="rmsg" style="font-size:18px">Réception de ta playlist…</p><a id="ropen" class="go" style="display:none;text-decoration:none;padding:16px;margin-top:12px" href="/app/">Ouvrir Kinovra</a></div>
+<div id="snd">
 <div class="tabs"><button class="on" data-p="m">Lien M3U</button><button data-p="x">Xtream</button></div>
 <div id="m" class="p on"><label>Lien de ta playlist</label><textarea id="u" rows="3" placeholder="https://…/playlist.m3u" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></div>
 <div id="x" class="p"><label>Serveur</label><input id="h" placeholder="http://serveur:port" autocapitalize="off" autocorrect="off">
 <label>Identifiant</label><input id="n" autocapitalize="off" autocorrect="off"><label>Mot de passe</label><input id="w" autocapitalize="off" autocorrect="off"></div>
 <label>Code Premium (facultatif)</label><input id="k" placeholder="KV-XXXX-XXXX-XXXX" autocapitalize="characters" autocorrect="off">
 <button class="go" id="go">Envoyer</button><div class="m" id="msg"></div>
+</div>
 <p class="n">🔒 Tes données sont chiffrées sur ce téléphone avant l'envoi. Kinovra ne peut pas les lire et ne les garde pas : elles sont supprimées dès que ta télé les a reçues (10 minutes maximum).</p>
 </div>
 <script>
 const API='https://kinovra-licence.mkmurat3.workers.dev', $=i=>document.getElementById(i);
 let tab='m'; document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ tab=b.dataset.p; document.querySelectorAll('[data-p]').forEach(x=>x.classList.toggle('on',x===b)); document.querySelectorAll('.p').forEach(p=>p.classList.toggle('on',p.id===tab)); });
+const RECV=/(^|[?&])recv/.test(location.search);
+if(RECV){ document.getElementById('snd').style.display='none'; document.getElementById('rcv').classList.add('on'); }
+async function recvGo(){
+  const m=document.getElementById('rmsg'), H=location.hash.slice(1).split('.'), id=H[0], k=H[1];
+  if(!/^[A-Z2-9]{8}$/.test(id||'')||!k){ m.textContent='Lien incomplet : génère un nouveau QR code sur ton PC.'; return; }
+  try{
+    const key=await crypto.subtle.importKey('raw',unb64u(k),'AES-GCM',false,['decrypt']);
+    for(let i=0;i<40;i++){
+      const r=await fetch(API+'/pair/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})}); const j=await r.json();
+      if(j.d){ const buf=unb64u(j.d), pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12)); localStorage.setItem('pendingPl',new TextDecoder().decode(pt)); m.innerHTML='<span class="ok">Playlist reçue ✓</span><br><span style="font-size:15px;color:#9aa4bd">Ouvre Kinovra : elle se charge toute seule.</span>'; document.getElementById('ropen').style.display='block'; return; }
+      await new Promise(o=>setTimeout(o,1500));
+    }
+    m.textContent='Rien reçu : le QR code a expiré, génère-en un nouveau sur ton PC.';
+  }catch(e){ m.textContent='Réception impossible ('+e.message+')'; }
+}
 let LOC=null; try{ const x=JSON.parse(localStorage.getItem('xt')||'null'), m=JSON.parse(localStorage.getItem('m3uurl')||'null'); if(x&&x.host) LOC={x:{h:x.host,u:x.user,p:x.pass}}; else if(m) LOC={m3u:m}; }catch(e){}
 if(LOC) $('loc').classList.add('on');
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -51,4 +69,5 @@ async function send(o){
     say('Envoyé ✓ Regarde ta télé : la playlist arrive.','ok');
   }catch(e){ say('Envoi impossible ('+e.message+')','er'); $('go').disabled=false; $('useLoc').disabled=false; }
 }
+if(RECV){ document.getElementById('loc').classList.remove('on'); recvGo(); }
 </script></body></html>
