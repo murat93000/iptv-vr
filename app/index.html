@@ -131,7 +131,8 @@ html.tv button,html.tv select,html.tv input{padding:6px 11px;font-size:12px;bord
 html.tv .row img,html.tv .row i{width:32px;height:32px}
 html.tv .row small,html.tv #count,html.tv #hint,html.tv #epg{font-size:11px}
 html.tv .row .st{font-size:18px}
-html.tv .tvonly{display:inline-block}
+html.tv .tvonly,html.sm2 .tvonly{display:inline-block}
+#smCv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none;display:none}
 html.tv video{max-height:66dvh}
 html.tv #osd b{font-size:21px}
 html.tv #osd span{font-size:15px}
@@ -433,6 +434,7 @@ html:not(.tv) .own-t span{display:none}html:not(.tv) .own-t{padding:4px 9px}
       <button id="btnNextEp" class="vodonly" hidden title="Épisode suivant">Suivant ⏭</button>
       <button id="btnMute" class="tvonly" title="Son">🔊</button>
       <button id="btnFav" class="liveonly" title="Favori">☆</button>
+      <button id="btnSM" title="Speed Motion : images plus fluides (Premium)">⚡ Fluide</button>
       <button id="btnGuide" class="liveonly" title="Guide des programmes">📅 Guide</button>
       <button id="btnPiP" title="Image dans l'image" hidden>⧉</button>
       <button id="btnTrk" title="Audio, sous-titres, qualité, format">🎧</button>
@@ -570,7 +572,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.39.4', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.40.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -3736,6 +3738,46 @@ function pollInput(){
   }
   if(rebuild&&MODES[store.mode].g!=='s180'&&MODES[store.mode].g!=='s360') buildScreen();
 }
+
+/* ---------- Speed Motion en lecture 2D (Premium) : mêmes shaders que la VR, affichés par-dessus la vidéo ---------- */
+let sm2On=false, sm2Raf=0, sm2Cv=null, sm2Ctx=null, sm2Ct=-1;
+function sm2Start(){
+  if(sm2On) return true;
+  try{ initThree(); renderer.setPixelRatio(1); }catch(e){ toast('Speed Motion indisponible sur cet appareil'); return false; }
+  if(isTV&&!localStorage.getItem('smR')) store.smR=720;
+  if(!sm2Cv){ sm2Cv=document.createElement('canvas'); sm2Cv.id='smCv'; $('#videoWrap').insertBefore(sm2Cv,$('#msg')); sm2Ctx=sm2Cv.getContext('2d'); }
+  sm2Cv.style.display='block'; sm2On=true; document.documentElement.classList.add('sm2'); video.controls=false;
+  smAlloc(); smReset=true; sm2Raf=requestAnimationFrame(sm2Loop); return true;
+}
+function sm2Stop(){ sm2On=false; cancelAnimationFrame(sm2Raf); if(sm2Cv) sm2Cv.style.display='none'; document.documentElement.classList.remove('sm2'); video.controls=!isTV; }
+function sm2Loop(t){
+  if(!sm2On) return; sm2Raf=requestAnimationFrame(sm2Loop);
+  if(xrSession||!store.sm||!video.videoWidth||video.readyState<2) return;
+  try{
+    if(!video.requestVideoFrameCallback&&video.currentTime!==sm2Ct){ sm2Ct=video.currentTime; smNew=true; }
+    smStep(t); if(!smRT[2]) return;
+    const w=smW,h=smH, c=renderer.domElement;
+    if(c.width!==w||c.height!==h) renderer.setSize(w,h,false);
+    smCopyM.uniforms.map.value=smRT[2].texture; smQuad.material=smCopyM;
+    const xe=renderer.xr.enabled; renderer.xr.enabled=false; renderer.setRenderTarget(null); renderer.render(smScene,smCam); renderer.xr.enabled=xe;
+    if(sm2Cv.width!==w||sm2Cv.height!==h){ sm2Cv.width=w; sm2Cv.height=h; }
+    sm2Ctx.drawImage(c,0,0);
+  }catch(e){ console.warn('sm2',e); sm2Stop(); store.sm=0; smBtn(); toast('Speed Motion arrêté (erreur)'); }
+}
+function smBtn(){
+  const b=$('#btnSM'); if(!b) return; const lock=licState()==='free';
+  const n=sm2On?store.sm:0;
+  b.textContent=(lock?'🔒 ':'⚡ ')+(n===2?'Fluide +':n===1?'Fluide':'Fluide');
+  b.classList.toggle('primary',n>0); b.title=lock?'Speed Motion : réservé à Kinovra Premium':'Speed Motion : images intermédiaires pour une vidéo plus fluide';
+}
+$('#btnSM').onclick=()=>{
+  if(licState()==='free'){ licWall('sm'); toast('🔒 Speed Motion : passe au Premium'); return; }
+  const cur=sm2On?store.sm:0, nx=cur===0?1:cur===1?2:0;
+  if(nx===0){ setSm(0); sm2Stop(); toast('Speed Motion : désactivé'); }
+  else{ if(!sm2Start()) return; setSm(nx); toast(nx===2?'Speed Motion Plus : activé':'Speed Motion : activé'); }
+  smBtn();
+};
+setInterval(smBtn,3000); smBtn();
 let fpsN=0, fpsT=0, fpsV=0, fpsPan=0, vqT=0, vqF=0, vqD=0, vidFps=0, vidDrop=0;
 function loop(){
   { const t=performance.now(); fpsN++; if(t-fpsT>=500){ fpsV=fpsN*1000/(t-fpsT); fpsN=0; fpsT=t; try{ const q=video.getVideoPlaybackQuality&&video.getVideoPlaybackQuality(); if(q&&!video.paused){ const dt=(t-vqT)/1000; if(vqT&&dt>0&&dt<3){ vidFps=(q.totalVideoFrames-vqF)/dt; vidDrop=q.droppedVideoFrames-vqD; } vqT=t; vqF=q.totalVideoFrames; vqD=q.droppedVideoFrames; } else { vidFps=0; vidDrop=0; vqT=0; } }catch(e){} } if(ui.open){ const need=panelAnim(t); if((need&&t-fpsPan>30)||t-fpsPan>500){ fpsPan=t; drawPanel(); } } }
