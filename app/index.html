@@ -591,7 +591,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.43.3', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.43.4', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1086,7 +1086,7 @@ function play(ch){
   if(FREE_BLOCK){ freeCheck(); return; }
   vodCtx=null; clearTimeout(nextT);
   current=ch; localStorage.setItem('last',ch.url);
-  try{ recents=[ch.url,...recents.filter(u=>u!==ch.url)].slice(0,40); if(profile) jset(pk('recents'),recents); if(side==='cats'&&!fctx) renderCats(); else if(sel.t==='recent') applyFilterKeep(); }catch(e){}
+  try{ recents=[ch.url,...recents.filter(u=>u!==ch.url)].slice(0,40); if(profile) jset(pk('recents'),recents); if(side==='cats'&&!fctx) renderCats(); }catch(e){}
   $('#now').textContent=ch.name; updateFavBtn(); renderList(); updateEpg(); osd(); setSession();
   { const np=curProg(ch); hudShow(ch.name,np?np.p[2]:undefined); }
   if(renderer&&ui.open) drawPanel();
