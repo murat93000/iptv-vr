@@ -15,6 +15,20 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.view.Gravity;
+import android.view.SurfaceView;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 
 import java.util.concurrent.TimeUnit;
 
@@ -36,8 +50,87 @@ public class MainActivity extends Activity {
             .followRedirects(true).followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build();
 
+    // ---- lecteur vidéo natif (ExoPlayer) : la vidéo est dessinée DERRIÈRE la WebView transparente ----
+    private FrameLayout npHolder;
+    private SurfaceView npSurface;
+    private ExoPlayer npPlayer;
+    private int npToken, npVW, npVH, rx, ry, rw, rh;
+    private boolean npFullscreen;
+
+    private void npJs(String ev, String arg) {
+        final String a = arg == null ? "" : arg.replace("\\", " ").replace("'", " ").replace("\n", " ");
+        final String js = "window.__np&&window.__np('" + ev + "'," + npToken + ",'" + a + "')";
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+    }
+
+    private void npStart(String url, String mime, int token) {
+        if (npPlayer == null) {
+            DefaultHttpDataSource.Factory df = new DefaultHttpDataSource.Factory()
+                    .setUserAgent(UA).setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(15000).setReadTimeoutMs(20000);
+            DefaultExtractorsFactory ef = new DefaultExtractorsFactory().setTsExtractorFlags(
+                    DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
+            npPlayer = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+                    .setMediaSourceFactory(new DefaultMediaSourceFactory(df, ef))
+                    .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 2500, 5000).build())
+                    .build();
+            npPlayer.setVideoSurfaceView(npSurface);
+            npPlayer.addListener(new Player.Listener() {
+                @Override public void onPlaybackStateChanged(int st) {
+                    if (st == Player.STATE_BUFFERING) npJs("buf", "");
+                    else if (st == Player.STATE_READY) npJs("play", "");
+                }
+                @Override public void onPlayerError(PlaybackException e) { npJs("err", e.getErrorCodeName()); }
+                @Override public void onVideoSizeChanged(VideoSize v) {
+                    npVW = Math.round(v.width * (v.pixelWidthHeightRatio > 0 ? v.pixelWidthHeightRatio : 1f)); npVH = v.height;
+                    npLayout();
+                    String c = "";
+                    try { if (npPlayer.getVideoFormat() != null) c += " · " + npPlayer.getVideoFormat().sampleMimeType + (npPlayer.getVideoFormat().codecs != null ? " " + npPlayer.getVideoFormat().codecs : ""); } catch (Exception x) { }
+                    try { if (npPlayer.getAudioFormat() != null) c += " · audio " + npPlayer.getAudioFormat().sampleMimeType; } catch (Exception x) { }
+                    npJs("size", v.width + "×" + v.height + c);
+                }
+            });
+        }
+        npToken = token; npVW = 0; npVH = 0;
+        MediaItem.Builder mb = new MediaItem.Builder().setUri(url);
+        if ("hls".equals(mime)) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
+        else if ("ts".equals(mime)) mb.setMimeType(MimeTypes.VIDEO_MP2T);
+        npPlayer.setMediaItem(mb.build());
+        npPlayer.prepare();
+        npPlayer.setPlayWhenReady(true);
+        npLayout();
+    }
+
+    private void npRelease() {
+        if (npPlayer != null) { try { npPlayer.stop(); npPlayer.release(); } catch (Exception e) { } npPlayer = null; }
+        npFullscreen = false; npVW = 0; npVH = 0;
+        if (npHolder != null) npHolder.setVisibility(View.GONE);
+    }
+
+    private void npLayout() {
+        if (npHolder == null) return;
+        if (rw <= 0 || rh <= 0 || npPlayer == null) { npHolder.setVisibility(View.GONE); return; }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(rw, rh);
+        lp.leftMargin = rx; lp.topMargin = ry;
+        npHolder.setLayoutParams(lp);
+        int sw = rw, sh = rh;
+        if (npVW > 0 && npVH > 0) {
+            float a = (float) npVW / npVH;
+            if (rw / (float) rh > a) sw = Math.round(rh * a); else sh = Math.round(rw / a);
+        }
+        npSurface.setLayoutParams(new FrameLayout.LayoutParams(sw, sh, Gravity.CENTER));
+        npHolder.setVisibility(View.VISIBLE);
+    }
+
     public class Bridge {
-        @JavascriptInterface public String version() { return "1.2"; }
+        @JavascriptInterface public String version() { return "1.3"; }
+        @JavascriptInterface public String npAvail() { return "1"; }
+        @JavascriptInterface public void npPlay(final String url, final String mime, final int token) { runOnUiThread(() -> npStart(url, mime, token)); }
+        @JavascriptInterface public void npStop() { runOnUiThread(() -> npRelease()); }
+        @JavascriptInterface public void npRect(final int x, final int y, final int w, final int h) { runOnUiThread(() -> { rx = x; ry = y; rw = w; rh = h; npLayout(); }); }
+        @JavascriptInterface public void npPause(final boolean p) { runOnUiThread(() -> { if (npPlayer != null) { if (p) npPlayer.pause(); else { npPlayer.seekToDefaultPosition(); npPlayer.play(); } } }); }
+        @JavascriptInterface public void npMute(final boolean m) { runOnUiThread(() -> { if (npPlayer != null) npPlayer.setVolume(m ? 0f : 1f); }); }
+        @JavascriptInterface public void npFs(final boolean f) { npFullscreen = f; }
         @JavascriptInterface public void openVR(final String data) {
             runOnUiThread(() -> {
                 startProxy();
@@ -54,7 +147,14 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0a0b0f"));
+        npHolder = new FrameLayout(this);
+        npHolder.setBackgroundColor(Color.BLACK);
+        npHolder.setVisibility(View.GONE);
+        npSurface = new SurfaceView(this);
+        npHolder.addView(npSurface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        root.addView(npHolder, new FrameLayout.LayoutParams(1, 1));
         web = new WebView(this);
+        web.setBackgroundColor(Color.TRANSPARENT);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         WebSettings s = web.getSettings();
@@ -178,7 +278,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
-    @Override protected void onPause() { super.onPause(); }
+    @Override protected void onPause() { super.onPause(); if (npPlayer != null) npPlayer.pause(); }
+    @Override protected void onResume() { super.onResume(); if (npPlayer != null) { npPlayer.seekToDefaultPosition(); npPlayer.play(); } }
     @Override protected void onActivityResult(int rc, int res, android.content.Intent d) {
         if (rc == 77) {
             Uri[] r = null;
@@ -189,10 +290,11 @@ public class MainActivity extends Activity {
             if (fileCb != null) { fileCb.onReceiveValue(r); fileCb = null; }
         } else super.onActivityResult(rc, res, d);
     }
-    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { npRelease(); web.destroy(); super.onDestroy(); }
 
     @Override public void onBackPressed() {
         if (customView != null) { chrome.onHideCustomView(); return; }
+        if (npFullscreen) { web.evaluateJavascript("window.__npBack&&window.__npBack()", null); return; }
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
 
