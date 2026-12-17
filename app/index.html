@@ -574,16 +574,22 @@ html.npfs #videoWrap{position:fixed;inset:0;z-index:60;border-radius:0}#clk{colo
   <div class="row2" style="justify-content:center;margin-top:8px"><button id="pinCancel">Annuler</button></div>
 </dialog>
 
-<script src="lib/hls.min.js"></script>
 <script src="lib/three.min.js"></script>
-<script src="lib/mpegts.js"></script>
+<script>
+/* hls.js et mpegts.js (≈700 Ko) : inutiles dans l'appli Android (lecteur natif) → chargés après le démarrage, uniquement en secours */
+(function(){ const L=s=>{ const x=document.createElement('script'); x.src=s; document.head.appendChild(x); };
+  window.__lazyLibs=()=>{ if(window.__ll) return; window.__ll=1; L('lib/hls.min.js'); L('lib/mpegts.js'); };
+  if(!window.IPTVAndroid){ document.write('<script src="lib/hls.min.js"><\/script><script src="lib/mpegts.js"><\/script>'); window.__ll=1; }
+  else addEventListener('load',()=>setTimeout(window.__lazyLibs,3000));
+})();
+</script>
 <script>
 if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px;color:#fff;font:16px sans-serif;text-align:center"><h2>Kinovra</h2><p>Chargement impossible (fichiers manquants). Vérifie ta connexion puis recharge.</p><p><button onclick="(async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()})()" style="padding:12px 20px;font-size:16px">Recharger</button></p></div>';throw new Error('THREE manquant');}
 </script>
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.42.1', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.43.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -614,7 +620,7 @@ const list=$('#list'), inner=$('#inner');
 const params=new URLSearchParams(location.search);
 
 /* ---------- détection de l'appareil ---------- */
-const AUTO_TV=/(SMART-?TV|SmartTV|Tizen|Web0S|WebOS|HbbTV|NetCast|VIDAA|BRAVIA|AFT[A-Z]|Android TV|GoogleTV|CrKey|Roku|AppleTV)/i.test(navigator.userAgent)||params.get('tv')==='1';
+const AUTO_TV=/(SMART-?TV|SmartTV|Tizen|Web0S|WebOS|HbbTV|NetCast|VIDAA|BRAVIA|AFT[A-Z]|Android TV|GoogleTV|CrKey|Roku|AppleTV)/i.test(navigator.userAgent)||params.get('tv')==='1'||(!!window.IPTVAndroid&&navigator.maxTouchPoints===0);
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 let isTV=false, ROW=56, vrHint='';
 function setHint(){
@@ -983,6 +989,7 @@ function volBy(d){
   if(npOn){ npVolV=clamp(npVolV+d,0,1); npMuted=false; try{ NP.npVol(npVolV); NP.npMute(false); }catch(e){} npBtns(); toast('Volume '+Math.round(npVolV*100)+' %'); }
   else{ video.volume=clamp(video.volume+d,0,1); video.muted=false; toast('Volume '+Math.round(video.volume*100)+' %'); }
 }
+try{ window.IPTVAndroid&&IPTVAndroid.ready&&setTimeout(()=>IPTVAndroid.ready(),400); }catch(e){}
 let npOn=false, npFs=false, npPaused=false, npMuted=false, npTok=0, npCands=[], npI=0, npCh=null, npRectKey='';
 function npBtns(){ $('#btnPlay').textContent=npPaused?'▶':'⏸'; $('#btnMute').textContent=npMuted?'🔇':'🔊'; }
 function npLaunch(){
@@ -1299,6 +1306,7 @@ document.addEventListener('keydown',e=>{
     else if(dirOf==='up'||dirOf==='down'){ spatialMove(dirOf); done(); }
     return;
   }
+  if(ae&&ae.id==='seek'&&(dirOf==='up'||dirOf==='down')){ spatialMove(dirOf); done(); return; }
   if(ae&&ae.id==='seek'&&(k==='ArrowLeft'||k==='ArrowRight')){ seekBy(k==='ArrowRight'?10:-10); done(); return; } // curseur de position : ◀ ▶ = ±10 s, ▲ ▼ = on en sort
   // catégorie sélectionnée à la télécommande : ▶ (ou Menu / appui long OK) = ranger dans un dossier
   if(!dlgOpen&&ae&&ae.classList&&ae.classList.contains('cat')){
@@ -1316,6 +1324,7 @@ document.addEventListener('keydown',e=>{
     }
     if(k==='ArrowDown'){ step(1); done(); return; }
     if(k==='ArrowUp'){ step(-1); done(); return; }
+    if(k==='ArrowLeft'&&npOn&&npFs&&!vodCtx){ npSide(true); done(); return; }
     if(k==='ArrowRight'||k==='ArrowLeft'){ volBy(k==='ArrowRight'?.1:-.1); done(); return; }
     if(k==='Enter'||k===' '){ if(npOn&&npFs&&!vodCtx){ npSide(true); } else osd(); done(); return; }
   }

@@ -56,6 +56,8 @@ public class MainActivity extends Activity {
     private ExoPlayer npPlayer;
     private int npToken, npVW, npVH, rx, ry, rw, rh;
     private boolean npFullscreen;
+    private android.widget.ImageView splash;
+    private void hideSplash() { runOnUiThread(() -> { if (splash != null) { root.removeView(splash); splash = null; } }); }
     private float npVolume = 1f;
     private final android.os.Handler npH = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable npPoll = new Runnable() {
@@ -144,6 +146,7 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface public String version() { return "1.3"; }
         @JavascriptInterface public String npAvail() { return "1"; }
+        @JavascriptInterface public void ready() { hideSplash(); }
         @JavascriptInterface public void npPlay(final String url, final String mime, final int token) { runOnUiThread(() -> npStart(url, mime, token, 0)); }
         @JavascriptInterface public void npPlayAt(final String url, final String mime, final int token, final int startMs) { runOnUiThread(() -> npStart(url, mime, token, startMs)); }
         @JavascriptInterface public void npSeek(final int ms) { runOnUiThread(() -> { if (npPlayer != null) npPlayer.seekTo(ms); }); }
@@ -178,6 +181,13 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        splash = new android.widget.ImageView(this);
+        splash.setBackgroundColor(Color.parseColor("#0a0b0f"));
+        splash.setImageResource(R.drawable.tv_banner);
+        splash.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        splash.setPadding(80, 80, 80, 80);
+        root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::hideSplash, 25000);
         setContentView(root);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
