@@ -279,6 +279,7 @@ html.tv .tile .ic{font-size:1.5em}
 html.tv .cat{font-size:13px;min-height:38px}
 html.tv .cat:focus-visible{outline-offset:-3px}
 #list:focus-visible{outline:none}#list:focus-visible .row.kb,.row.kb{border-radius:10px;outline:3px solid #7aa2ff;outline-offset:-3px;background:#222f55;border-bottom-color:transparent}
+#tvPick{position:fixed;left:0;top:0;margin:0;height:100vh;max-height:100vh;width:min(44vw,640px);border:0;border-right:1px solid #2a3350;background:rgba(14,18,32,.97);color:#e8ecf5;padding:14px;overflow:auto}#tvPick::backdrop{background:rgba(0,0,0,.55)}#tvPick .tpt{font-weight:700;font-size:16px;margin:2px 4px 10px}#tvPick .cat{font-size:14px;border-radius:10px}#tvPick .cat:focus-visible{outline:3px solid #7aa2ff;outline-offset:-3px;background:#222f55}
 html.tv #btnPrem{display:none}html.tv .row .st,html.tv .row [data-m]{display:none}html.tv .row b{font-size:11.5px}html.tv .row small{font-size:10px}html.tv #side header{flex-wrap:wrap}#list,#cats{scroll-behavior:auto!important}
 .cat .mv{font-size:17px;padding:6px 8px;opacity:.6;flex:none}.cat:hover .mv,.cat .mv:hover{opacity:1}@media (pointer:coarse){.cat .mv{opacity:1}}
 
@@ -592,7 +593,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.43.5', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.44.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -2127,6 +2128,19 @@ $('#page').addEventListener('change',e=>{
 $('#page').addEventListener('click',e=>{
   if(e.target.closest('#bmore')){ bs.n+=60; const k=bs.t==='movies'?'m':'s'; $('#bgrid').insertAdjacentHTML('beforeend',bres.slice(bs.n-60,bs.n).map(i=>cardM(i,k)).join('')); $('#bmore').hidden=bres.length<=bs.n; $('#bmore').textContent='Afficher plus ('+(bres.length-bs.n)+')'; }
 });
+/* TV : les listes déroulantes (catégorie, tri) deviennent un panneau latéral sombre */
+function tvPicker(sel){
+  const opts=[...sel.options].map(o=>({v:o.value,t:o.textContent,on:o.selected}));
+  const cnt=new Map(); if(sel.id==='bcat'){ for(const i of (bs.t==='movies'?mv:sv)) cnt.set(i.cat,(cnt.get(i.cat)||0)+1); }
+  const clean=s=>s.replace(/^\s*\|?[A-Za-z]{2,3}\|\s*/,'').trim()||s;
+  const d=document.createElement('dialog'); d.id='tvPick';
+  d.innerHTML='<div class="tpt">'+esc(sel.title||'Choisir')+'</div><div class="tpl">'+opts.map((o,i)=>'<button class="cat'+(o.on?' on':'')+'" data-i="'+i+'"><span class="nm">'+esc(sel.id==='bcat'&&o.v?clean(o.t):o.t)+'</span>'+(sel.id==='bcat'&&o.v?'<span class="n">'+(cnt.get(o.v)||0)+'</span>':'')+'</button>').join('')+'</div>';
+  d.onclick=ev=>{ const b=ev.target.closest('button'); if(!b) return; sel.selectedIndex=+b.dataset.i; d.close(); sel.dispatchEvent(new Event('change',{bubbles:true})); };
+  d.addEventListener('close',()=>{ d.remove(); sel.focus(); });
+  document.body.appendChild(d); d.showModal(); (d.querySelector('.on')||d.querySelector('button')).focus();
+}
+$('#page').addEventListener('keydown',e=>{ const s=e.target; if(isTV&&s.tagName==='SELECT'&&(s.id==='bcat'||s.id==='bsort')&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation(); tvPicker(s); } },true);
+$('#page').addEventListener('mousedown',e=>{ const s=e.target; if(isTV&&s.tagName==='SELECT'&&(s.id==='bcat'||s.id==='bsort')){ e.preventDefault(); tvPicker(s); } },true);
 let bio=null;
 function watchMore(){
   if(!('IntersectionObserver' in window)) return; if(bio) bio.disconnect();
