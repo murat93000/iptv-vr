@@ -280,6 +280,8 @@ html.tv .cat{font-size:13px;min-height:38px}
 html.tv .cat:focus-visible{outline-offset:-3px}
 #list:focus-visible{outline:none}#list:focus-visible .row.kb,.row.kb{border-radius:10px;outline:3px solid #7aa2ff;outline-offset:-3px;background:#222f55;border-bottom-color:transparent}
 #tvPick{position:fixed;left:0;top:0;margin:0;height:100vh;max-height:100vh;width:min(44vw,640px);border:0;border-right:1px solid #2a3350;background:rgba(14,18,32,.97);color:#e8ecf5;padding:14px;overflow:auto}#tvPick::backdrop{background:rgba(0,0,0,.55)}#tvPick .tpt{font-weight:700;font-size:16px;margin:2px 4px 10px}#tvPick .cat{font-size:14px;border-radius:10px}#tvPick .cat:focus-visible{outline:3px solid #7aa2ff;outline-offset:-3px;background:#222f55}
+@media (pointer:coarse) and (max-width:700px){html:not(.tv) .row img,html:not(.tv) .row i{width:32px;height:32px}html:not(.tv) .row b{font-size:13px}html:not(.tv) .row small{font-size:10.5px}html:not(.tv) .cat{min-height:40px;padding:5px 10px;font-size:13.5px}}
+html:not(.tv) #tvPick{width:min(86vw,420px)}
 html.tv #btnPrem{display:none}html.tv .row .st,html.tv .row [data-m]{display:none}html.tv .row b{font-size:11.5px}html.tv .row small{font-size:10px}html.tv #side header{flex-wrap:wrap}#list,#cats{scroll-behavior:auto!important}
 .cat .mv{font-size:17px;padding:6px 8px;opacity:.6;flex:none}.cat:hover .mv,.cat .mv:hover{opacity:1}@media (pointer:coarse){.cat .mv{opacity:1}}
 
@@ -593,7 +595,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.44.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.44.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -636,7 +638,7 @@ function setHint(){
 function applyUI(){
   isTV=store.ui==='tv'||(store.ui==='auto'&&AUTO_TV);
   document.documentElement.classList.toggle('tv',isTV);
-  ROW=isTV?44:56; document.documentElement.style.setProperty('--row',ROW+'px');
+  ROW=isTV?44:(isTouch()&&innerWidth<700?46:56); document.documentElement.style.setProperty('--row',ROW+'px');
   video.controls=!isTV; $('#search').readOnly=isTV; setHint(); renderList();
 }
 
@@ -2139,8 +2141,8 @@ function tvPicker(sel){
   d.addEventListener('close',()=>{ d.remove(); sel.focus(); });
   document.body.appendChild(d); d.showModal(); (d.querySelector('.on')||d.querySelector('button')).focus();
 }
-$('#page').addEventListener('keydown',e=>{ const s=e.target; if(isTV&&s.tagName==='SELECT'&&(s.id==='bcat'||s.id==='bsort')&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation(); tvPicker(s); } },true);
-$('#page').addEventListener('mousedown',e=>{ const s=e.target; if(isTV&&s.tagName==='SELECT'&&(s.id==='bcat'||s.id==='bsort')){ e.preventDefault(); tvPicker(s); } },true);
+$('#page').addEventListener('keydown',e=>{ const s=e.target; if((isTV||isTouch())&&s.tagName==='SELECT'&&(s.id==='bcat'||s.id==='bsort')&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation(); tvPicker(s); } },true);
+$('#page').addEventListener('mousedown',e=>{ const s=e.target; if((isTV||isTouch())&&s.tagName==='SELECT'&&(s.id==='bcat'||s.id==='bsort')){ e.preventDefault(); tvPicker(s); } },true);
 let bio=null;
 function watchMore(){
   if(!('IntersectionObserver' in window)) return; if(bio) bio.disconnect();
