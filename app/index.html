@@ -125,7 +125,8 @@ hr{border:0;border-top:1px solid #1b2133;margin:12px 0}
 }
 /* mode TV (10-foot UI) */
 html.tv body{font-size:13px}
-html.tv #app{grid-template-columns:min(26vw,360px) minmax(0,1fr)}
+html.tv #app{grid-template-columns:min(40vw,640px) minmax(0,1fr)}
+#side:not(.cmode) #newFolder{display:none}
 html.tv #stage{padding:10px;gap:6px}
 html.tv button,html.tv select,html.tv input{padding:6px 11px;font-size:12px;border-radius:8px}
 html.tv .row img,html.tv .row i{width:32px;height:32px}
@@ -421,11 +422,10 @@ html.npfs #videoWrap{position:fixed;inset:0;z-index:60;border-radius:0}#clk{colo
 
 <div id="app" hidden>
   <aside id="side">
-    <header><button id="btnHome" title="Accueil (Retour)">←</button><h1><img class="brand" src="logo.webp" alt="Kinovra" height="24"> <small id="ver"></small></h1><button id="btnPrem" title="Kinovra Premium">⭐ Premium</button><button id="btnInstall" hidden>Installer</button><button id="btnFavSide" title="Mes favoris">★ Favoris</button><button id="btnSrchSide" title="Rechercher">🔍</button><button id="btnCfgSide" title="Réglages, playlist et guide">⚙</button><button id="btnAdd" class="primary" hidden>+ Playlist</button></header>
+    <header><button id="btnHome" title="Accueil (Retour)">←</button><h1><img class="brand" src="logo.webp" alt="Kinovra" height="24"> <small id="ver"></small></h1><button id="btnPrem" title="Kinovra Premium">⭐ Premium</button><button id="btnInstall" hidden>Installer</button><button id="btnFavSide" title="Mes favoris">★ Favoris</button><button id="btnSrchSide" title="Rechercher">🔍</button><button id="newFolder" title="Créer un dossier">＋ 📁 Dossier</button><button id="btnCfgSide" title="Réglages, playlist et guide">⚙</button><button id="btnAdd" class="primary" hidden>+ Playlist</button></header>
     <div class="tools">
       <input id="search" type="search" placeholder="Rechercher une catégorie…" enterkeyhint="search">
       <div id="crumb"><button id="cBack" title="Retour aux catégories">← Catégories</button><b id="cName"></b><button id="cEdit" hidden title="Renommer / supprimer le dossier">✎</button></div>
-      <div id="catbar"><button id="newFolder">＋ Créer un dossier</button></div>
       <div id="count"></div>
     </div>
     <div id="cats" aria-label="Catégories"></div>
@@ -591,7 +591,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.43.2', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.43.3', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
