@@ -381,6 +381,11 @@ html:not(.tv) .own-t span{display:none}html:not(.tv) .own-t{padding:4px 9px}
 #btnVR.novr,#btnVRHome.novr,html.novr #mode,html.novr #btnPT,html.novr #btnTune,html.novr #btnVR,html.novr #btnVRHome{display:none!important}
 #btnSrchSide{display:none}html.tv #btnSrchSide{display:inline-block}html.tv #search:not(.show){display:none}
 #btnAdd{display:none!important}
+#osdBar{display:none;margin-top:10px;height:6px;max-width:min(900px,80%);background:#fff3;border-radius:3px;overflow:hidden}
+#osdBar i{display:block;height:100%;width:0;background:#7aa2ff}
+#app.vod #osdBar{display:block}
+#app.vod #btnPlay,#app.vod #btnMute{display:inline-block}
+#app.vod.idle #bar,#app.vod.idle #diag,#app.vod.idle #hint{opacity:0;pointer-events:none;transition:opacity .35s}
 html.np,html.np body{background:transparent!important}
 html.np video{visibility:hidden}
 html.np #videoWrap{background:transparent}
@@ -428,7 +433,7 @@ html.npfs #videoWrap{position:fixed;inset:0;z-index:60;border-radius:0}#clk{colo
     <div id="videoWrap">
       <video id="v" controls playsinline autoplay x-webkit-airplay="allow"></video>
       <div id="msg"></div>
-      <div id="osd"><b id="osdT"></b><span id="osdS"></span></div>
+      <div id="osd"><b id="osdT"></b><span id="osdS"></span><div id="osdBar"><i></i></div></div>
     </div>
     <div id="bar">
       <button id="btnBack" class="vodonly" title="Retour">← Retour</button>
@@ -578,7 +583,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.42.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.42.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1162,7 +1167,7 @@ $('#btnPlay').onclick=togglePlay; $('#btnMute').onclick=toggleMute;
 /* ---------- OSD, plein écran, PiP, veille, Media Session ---------- */
 let osdTimer;
 function osd(){
-  if(vodCtx){ $('#osdT').textContent=vodCtx.name; $('#osdS').textContent=(vodCtx.sub?vodCtx.sub+' · ':'')+fmtDur(vT())+' / '+fmtDur(vD()); const el=$('#osd'); el.classList.add('show'); clearTimeout(osdTimer); osdTimer=setTimeout(()=>el.classList.remove('show'),3500); return; }
+  if(vodCtx){ $('#osdT').textContent=vodCtx.name; $('#osdS').textContent=((npOn?npPaused:video.paused)?'❚❚ ':'▶ ')+(vodCtx.sub?vodCtx.sub+' · ':'')+fmtDur(vT())+' / '+fmtDur(vD()); const el=$('#osd'); el.classList.add('show'); clearTimeout(osdTimer); osdTimer=setTimeout(()=>el.classList.remove('show'),3500); return; }
   if(!current) return;
   const np=curProg(current);
   $('#osdT').textContent=current.name;
@@ -1265,7 +1270,7 @@ document.addEventListener('keydown',e=>{
   if(e.repeat&&document.querySelector('#rowMenu[open]')&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation(); return; }
   if(xrSession||e.ctrlKey||e.metaKey||e.altKey) return;
   const k=e.key, c=e.keyCode, ae=document.activeElement, tag=ae?ae.tagName:'';
-  const typing=(tag==='INPUT'&&!ae.readOnly&&!/^(checkbox|file|button|radio)$/.test(ae.type))||tag==='TEXTAREA';
+  const typing=(tag==='INPUT'&&!ae.readOnly&&!/^(checkbox|file|button|radio|range)$/.test(ae.type))||tag==='TEXTAREA';
   const dlgOpen=document.querySelector('dialog[open]'), fs=fsEl();
   const done=()=>{ e.preventDefault(); e.stopPropagation(); };
   const inApp=curView==='live'||curView==='player';
@@ -1294,6 +1299,7 @@ document.addEventListener('keydown',e=>{
     else if(dirOf==='up'||dirOf==='down'){ spatialMove(dirOf); done(); }
     return;
   }
+  if(ae&&ae.id==='seek'&&(k==='ArrowLeft'||k==='ArrowRight')){ seekBy(k==='ArrowRight'?10:-10); done(); return; } // curseur de position : ◀ ▶ = ±10 s, ▲ ▼ = on en sort
   // catégorie sélectionnée à la télécommande : ▶ (ou Menu / appui long OK) = ranger dans un dossier
   if(!dlgOpen&&ae&&ae.classList&&ae.classList.contains('cat')){
     const cf=ae.querySelector('[data-cf]');
@@ -2241,9 +2247,17 @@ function saveProgress(){
   const ks=Object.keys(hist); if(ks.length>150){ ks.sort((a,b)=>hist[b].ts-hist[a].ts).slice(120).forEach(k=>delete hist[k]); }
   jset(pk('hist'),hist);
 }
+
+window.__playVod=(...a)=>playVod(...a);
+/* barre de commandes des films : se masque toute seule, réapparaît à la moindre touche / toucher */
+let vIdleT=0;
+function vIdle(){ const a=$('#app'); a.classList.remove('idle'); clearTimeout(vIdleT); vIdleT=0; if(vodCtx&&!(npOn?npPaused:video.paused)) vIdleT=setTimeout(()=>{ vIdleT=0; if(vodCtx&&!document.querySelector('dialog[open]')) a.classList.add('idle'); },4000); }
+['keydown','pointerdown','pointermove','touchstart','click'].forEach(ev=>document.addEventListener(ev,vIdle,{passive:true,capture:true}));
+setInterval(()=>{ if(vodCtx&&!$('#app').classList.contains('idle')&&!vIdleT) vIdle(); },2000);
 let lastSave=0;
 function vodTick(){
   if(!vodCtx) return;
+  { const d0=vD(); $('#osdBar i').style.width=(isFinite(d0)&&d0>0?Math.min(100,vT()/d0*100):0)+'%'; }
   const d=vD(); if(isFinite(d)&&d>0&&!seeking){ $('#seek').max=Math.floor(d); $('#seek').value=Math.floor(vT()); }
   $('#tcur').textContent=fmtDur(vT())+' / '+fmtDur(d);
   if(Date.now()-lastSave>5000){ lastSave=Date.now(); saveProgress(); }
