@@ -276,6 +276,7 @@ html.tv .tile .ic{font-size:1.5em}
 .row .mv{font-size:17px;padding:6px;opacity:.55}.row:hover .mv{opacity:1}@media (pointer:coarse){.row .mv{opacity:1}}
 #fdList label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #151a24}
 html.tv .cat{font-size:13px;min-height:38px}
+html.tv .cat:focus-visible{outline-offset:-3px}#list,#cats{scroll-behavior:auto!important}
 .cat .mv{font-size:17px;padding:6px 8px;opacity:.6;flex:none}.cat:hover .mv,.cat .mv:hover{opacity:1}@media (pointer:coarse){.cat .mv{opacity:1}}
 
 /* ===== v1.33 : interface téléphone (menus compacts, barre de navigation en bas) ===== */
@@ -589,14 +590,14 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.43.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.43.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 
 /* ---------- état ---------- */
 let channels=[], view=[], tab='all', current=null, hls=null, onFail=null, noCors=false, kbi=-1;
-let favs=new Set();
+let favs=new Set(), recents=[];
 const store={
   proxy:localStorage.getItem('proxy')||'',
   pstream:localStorage.getItem('pstream')==='1',
@@ -675,7 +676,7 @@ function orderedKeys(){
   const idx=new Map(catOrder.map((k,i)=>[k,i]));
   return all.map((k,i)=>[k,idx.has(k)?idx.get(k):1e6+i]).sort((a,b)=>(b[0][0]==='f')-(a[0][0]==='f')||a[1]-b[1]).map(x=>x[0]);
 }
-const selKey=()=>sel.t==='fav'?'fav':sel.t==='all'?'all':(sel.t==='folder'?'f:':'c:')+sel.key;
+const selKey=()=>sel.t==='fav'?'fav':sel.t==='recent'?'recent':sel.t==='all'?'all':(sel.t==='folder'?'f:':'c:')+sel.key;
 function showCats(){
   if(fctx&&!folders.some(x=>x.id===fctx)) fctx=null;
   side='cats'; $('#side').classList.add('cmode'); $('#search').value=''; $('#search').placeholder='Rechercher une catégorie…'; renderCats();
@@ -695,7 +696,7 @@ function renderCats(){
   if(fctx&&folders.some(x=>x.id===fctx)){ renderFolderScreen(); return; }
   const q=$('#search').value.trim().toLowerCase(), box=$('#cats'), sk=selKey();
   const favN=channels.reduce((n,c)=>n+(favs.has(c.url)?1:0),0);
-  let h=q?'':`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
+  let h=q?'':`<button class="cat${sk==='fav'?' on':''}" data-k="fav"><span class="ic">★</span><span class="nm">Favoris</span><span class="n">${favN}</span></button><button class="cat${sk==='recent'?' on':''}" data-k="recent"><span class="ic">🕘</span><span class="nm">Récent</span><span class="n">${recents.filter(u=>chMap.has(u)).length}</span></button><button class="cat${sk==='all'?' on':''}" data-k="all"><span class="ic">📺</span><span class="nm">Toutes les chaînes</span><span class="n">${channels.length}</span></button>`;
   let shown=0;
   for(const k of orderedKeys()){
     const isF=k.startsWith('f:'); let name,n;
@@ -712,13 +713,15 @@ function openSel(t,key,keepQ){
   const q=keepQ?$('#search').value:''; sel={t,key}; side='chans'; $('#side').classList.remove('cmode');
   $('#search').value=q; $('#search').placeholder='Rechercher une chaîne…';
   const f=t==='folder'?folders.find(x=>x.id===key):null;
-  $('#cName').textContent=t==='fav'?'★ Favoris':t==='all'?'Toutes les chaînes':t==='folder'?'📁 '+(f?f.name:''):key; $('#cEdit').hidden=t!=='folder';
+  $('#cName').textContent=t==='fav'?'★ Favoris':t==='recent'?'🕘 Récent':t==='all'?'Toutes les chaînes':t==='folder'?'📁 '+(f?f.name:''):key; $('#cEdit').hidden=t!=='folder';
   applyFilter();
 }
+function applyFilterKeep(){ const s=list.scrollTop; applyFilter(); list.scrollTop=s; }
 function applyFilter(){
   if(side==='cats'){ renderCats(); return; }
   const q=$('#search').value.trim().toLowerCase(); let base;
   if(sel.t==='fav') base=channels.filter(c=>favs.has(c.url));
+  else if(sel.t==='recent') base=recents.map(u=>chMap.get(u)).filter(Boolean);
   else if(sel.t==='cat') base=channels.filter(c=>c.group===sel.key);
   else if(sel.t==='folder'){ const f=folders.find(x=>x.id===sel.key); base=f?f.urls.map(u=>chMap.get(u)).filter(Boolean):[]; }
   else base=channels;
@@ -774,7 +777,7 @@ $('#cats').addEventListener('click',e=>{
   if(k==='up'){ fctx=null; $('#search').value=''; renderCats(); return; }
   if(k==='fedit'){ const f=folders.find(x=>x.id===fctx); if(f) openNameDlg('edit',f); return; }
   if(k==='fch') openSel('folder',fctx);
-  else if(k==='fav'){ fctx=null; openSel('fav'); } else if(k==='all'){ fctx=null; openSel('all'); } else if(k==='q'){ fctx=null; openSel('all',null,true); }
+  else if(k==='fav'){ fctx=null; openSel('fav'); } else if(k==='recent'){ fctx=null; openSel('recent'); } else if(k==='all'){ fctx=null; openSel('all'); } else if(k==='q'){ fctx=null; openSel('all',null,true); }
   else if(k.startsWith('f:')){ fctx=k.slice(2); $('#search').value=''; renderCats(); return; }
   else { if(!fctx||!(folders.find(x=>x.id===fctx)||{cats:[]}).cats.includes(k.slice(2))) fctx=null; openSel('cat',k.slice(2)); }
   if(isTV||!matchMedia('(pointer:coarse)').matches) list.focus({preventScroll:true});
@@ -1027,7 +1030,7 @@ window.__np=(ev,tok,arg)=>{
   else if(ev==='size') $('#diag').textContent='Moteur : natif Android (ExoPlayer) · Image : '+arg;
   else if(ev==='err') npErr(arg);
 };
-window.__npBack=()=>{ if(npSideOpen()){ npSide(false); return; } if(npFs) exitFS(); };
+window.__npBack=()=>{ if(npSideOpen()){ npSide(false); return; } if(npFs){ exitFS(); if(vodCtx&&isTV&&canBack()) back(); } };
 $('#videoWrap').addEventListener('click',e=>{ if(!(npOn&&npFs)) return; if(vodCtx){ osd(); return; } npSide(!npSideOpen()); });
 function npSync(force){
   if(!npOn) return;
@@ -1082,6 +1085,7 @@ function play(ch){
   if(FREE_BLOCK){ freeCheck(); return; }
   vodCtx=null; clearTimeout(nextT);
   current=ch; localStorage.setItem('last',ch.url);
+  try{ recents=[ch.url,...recents.filter(u=>u!==ch.url)].slice(0,40); if(profile) jset(pk('recents'),recents); if(side==='cats'&&!fctx) renderCats(); else if(sel.t==='recent') applyFilterKeep(); }catch(e){}
   $('#now').textContent=ch.name; updateFavBtn(); renderList(); updateEpg(); osd(); setSession();
   { const np=curProg(ch); hudShow(ch.name,np?np.p[2]:undefined); }
   if(renderer&&ui.open) drawPanel();
@@ -1287,7 +1291,7 @@ document.addEventListener('keydown',e=>{
   if(k==='Escape'||k==='GoBack'||k==='BrowserBack'||c===10009||c===461||(k==='Backspace'&&!typing)){
     if(dlgOpen){ if(k!=='Escape'){ dlgOpen.close(); done(); } return; }
     if(typing){ ae.blur(); done(); return; }
-    if(fs){ exitFS(); done(); return; }
+    if(fs){ exitFS(); if(vodCtx&&isTV&&canBack()) back(); done(); return; }
     if(isTV&&curView==='live'&&ae!==list){ list.focus(); done(); return; }
     if(canBack()){ back(); done(); }
     return;
@@ -1873,7 +1877,7 @@ $('#pdSave').onclick=async()=>{
 };
 function activateProfile(p){
   profile=p; sessionStorage.setItem('prof',p.id);
-  favs=new Set(jget(pk('favs'),[])); mylist=new Set(jget(pk('list'),[])); hist=jget(pk('hist'),{}); folders=jget(pk('folders'),[]); catOrder=jget(pk('catorder'),[]);
+  favs=new Set(jget(pk('favs'),[])); mylist=new Set(jget(pk('list'),[])); hist=jget(pk('hist'),{}); recents=jget(pk('recents'),[]); folders=jget(pk('folders'),[]); catOrder=jget(pk('catorder'),[]);
   kidRe=p.kid?buildRe(p.words):null;
   $('#btnWho').innerHTML=avHtml(p); $('#btnAdd').hidden=!!p.kid; $('#btnCfg').hidden=!!p.kid;
   applyProfileFilter();

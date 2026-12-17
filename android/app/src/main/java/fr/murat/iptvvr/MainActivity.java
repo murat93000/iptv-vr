@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void npVol(final double v) { runOnUiThread(() -> { npVolume = (float) Math.max(0, Math.min(1, v)); if (npPlayer != null) npPlayer.setVolume(npVolume); }); }
         @JavascriptInterface public void npStop() { runOnUiThread(() -> npRelease()); }
         @JavascriptInterface public void npRect(final int x, final int y, final int w, final int h) { runOnUiThread(() -> { rx = x; ry = y; rw = w; rh = h; npLayout(); }); }
-        @JavascriptInterface public void npPause(final boolean p) { runOnUiThread(() -> { if (npPlayer != null) { if (p) npPlayer.pause(); else { npPlayer.seekToDefaultPosition(); npPlayer.play(); } } }); }
+        @JavascriptInterface public void npPause(final boolean p) { runOnUiThread(() -> { if (npPlayer != null) { if (p) npPlayer.pause(); else { if (npPlayer.isCurrentMediaItemDynamic()) npPlayer.seekToDefaultPosition(); npPlayer.play(); } } }); }
         @JavascriptInterface public void npMute(final boolean m) { runOnUiThread(() -> { if (npPlayer != null) npPlayer.setVolume(m ? 0f : npVolume); }); }
         @JavascriptInterface public void npFs(final boolean f) { npFullscreen = f; }
         @JavascriptInterface public void openVR(final String data) {
