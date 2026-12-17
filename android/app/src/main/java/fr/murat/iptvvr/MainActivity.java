@@ -56,6 +56,21 @@ public class MainActivity extends Activity {
     private ExoPlayer npPlayer;
     private int npToken, npVW, npVH, rx, ry, rw, rh;
     private boolean npFullscreen;
+    private float npVolume = 1f;
+    private final android.os.Handler npH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable npPoll = new Runnable() {
+        @Override public void run() {
+            if (npPlayer != null) {
+                try {
+                    long d = npPlayer.getDuration();
+                    boolean live = npPlayer.isCurrentMediaItemLive() || d == androidx.media3.common.C.TIME_UNSET || d <= 0;
+                    boolean playing = npPlayer.getPlayWhenReady() && npPlayer.getPlaybackState() == Player.STATE_READY;
+                    npJs("pos", (npPlayer.getCurrentPosition() / 1000.0) + "|" + (live ? 0 : d / 1000.0) + "|" + (playing ? 1 : 0));
+                } catch (Exception e) { }
+                npH.postDelayed(this, 500);
+            }
+        }
+    };
 
     private void npJs(String ev, String arg) {
         final String a = arg == null ? "" : arg.replace("\\", " ").replace("'", " ").replace("\n", " ");
@@ -63,7 +78,7 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
     }
 
-    private void npStart(String url, String mime, int token) {
+    private void npStart(String url, String mime, int token, long startMs) {
         if (npPlayer == null) {
             DefaultHttpDataSource.Factory df = new DefaultHttpDataSource.Factory()
                     .setUserAgent(UA).setAllowCrossProtocolRedirects(true)
@@ -79,6 +94,7 @@ public class MainActivity extends Activity {
                 @Override public void onPlaybackStateChanged(int st) {
                     if (st == Player.STATE_BUFFERING) npJs("buf", "");
                     else if (st == Player.STATE_READY) npJs("play", "");
+                    else if (st == Player.STATE_ENDED) npJs("end", "");
                 }
                 @Override public void onPlayerError(PlaybackException e) { npJs("err", e.getErrorCodeName()); }
                 @Override public void onVideoSizeChanged(VideoSize v) {
@@ -95,13 +111,16 @@ public class MainActivity extends Activity {
         MediaItem.Builder mb = new MediaItem.Builder().setUri(url);
         if ("hls".equals(mime)) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if ("ts".equals(mime)) mb.setMimeType(MimeTypes.VIDEO_MP2T);
-        npPlayer.setMediaItem(mb.build());
+        if (startMs > 0) npPlayer.setMediaItem(mb.build(), startMs); else npPlayer.setMediaItem(mb.build());
+        npPlayer.setVolume(npVolume);
         npPlayer.prepare();
         npPlayer.setPlayWhenReady(true);
+        npH.removeCallbacks(npPoll); npH.postDelayed(npPoll, 500);
         npLayout();
     }
 
     private void npRelease() {
+        npH.removeCallbacks(npPoll);
         if (npPlayer != null) { try { npPlayer.stop(); npPlayer.release(); } catch (Exception e) { } npPlayer = null; }
         npFullscreen = false; npVW = 0; npVH = 0;
         if (npHolder != null) npHolder.setVisibility(View.GONE);
@@ -125,11 +144,14 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface public String version() { return "1.3"; }
         @JavascriptInterface public String npAvail() { return "1"; }
-        @JavascriptInterface public void npPlay(final String url, final String mime, final int token) { runOnUiThread(() -> npStart(url, mime, token)); }
+        @JavascriptInterface public void npPlay(final String url, final String mime, final int token) { runOnUiThread(() -> npStart(url, mime, token, 0)); }
+        @JavascriptInterface public void npPlayAt(final String url, final String mime, final int token, final int startMs) { runOnUiThread(() -> npStart(url, mime, token, startMs)); }
+        @JavascriptInterface public void npSeek(final int ms) { runOnUiThread(() -> { if (npPlayer != null) npPlayer.seekTo(ms); }); }
+        @JavascriptInterface public void npVol(final double v) { runOnUiThread(() -> { npVolume = (float) Math.max(0, Math.min(1, v)); if (npPlayer != null) npPlayer.setVolume(npVolume); }); }
         @JavascriptInterface public void npStop() { runOnUiThread(() -> npRelease()); }
         @JavascriptInterface public void npRect(final int x, final int y, final int w, final int h) { runOnUiThread(() -> { rx = x; ry = y; rw = w; rh = h; npLayout(); }); }
         @JavascriptInterface public void npPause(final boolean p) { runOnUiThread(() -> { if (npPlayer != null) { if (p) npPlayer.pause(); else { npPlayer.seekToDefaultPosition(); npPlayer.play(); } } }); }
-        @JavascriptInterface public void npMute(final boolean m) { runOnUiThread(() -> { if (npPlayer != null) npPlayer.setVolume(m ? 0f : 1f); }); }
+        @JavascriptInterface public void npMute(final boolean m) { runOnUiThread(() -> { if (npPlayer != null) npPlayer.setVolume(m ? 0f : npVolume); }); }
         @JavascriptInterface public void npFs(final boolean f) { npFullscreen = f; }
         @JavascriptInterface public void openVR(final String data) {
             runOnUiThread(() -> {
