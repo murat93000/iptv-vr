@@ -56,6 +56,23 @@ public class MainActivity extends Activity {
     private ExoPlayer npPlayer;
     private int npToken, npVW, npVH, rx, ry, rw, rh;
     private boolean npFullscreen;
+    private String npUrl = "", npMime = "";
+    private long npLastPos = -1, npLastMove = 0, npBufSince = 0;
+    private int npRetries = 0;
+    /** Relance le flux (coupure réseau, image figée, fin inattendue d'un direct) sans repasser par la page. */
+    private void npReload() {
+        if (npPlayer == null || npUrl.isEmpty()) return;
+        try {
+            long d = npPlayer.getDuration(), pos = npPlayer.getCurrentPosition();
+            boolean live = npPlayer.isCurrentMediaItemLive() || d == androidx.media3.common.C.TIME_UNSET || d <= 0;
+            MediaItem.Builder mb = new MediaItem.Builder().setUri(npUrl);
+            if ("hls".equals(npMime)) mb.setMimeType(MimeTypes.APPLICATION_M3U8); else if ("ts".equals(npMime)) mb.setMimeType(MimeTypes.VIDEO_MP2T);
+            if (!live && pos > 2000) npPlayer.setMediaItem(mb.build(), pos - 1500); else npPlayer.setMediaItem(mb.build());
+            npPlayer.prepare(); npPlayer.setPlayWhenReady(true);
+        } catch (Exception e) { }
+        npLastPos = -1; npLastMove = android.os.SystemClock.uptimeMillis(); npBufSince = 0;
+        npJs("buf", "");
+    }
     private android.widget.ImageView splash;
     private void hideSplash() { runOnUiThread(() -> { if (splash != null) { root.removeView(splash); splash = null; } }); }
     private float npVolume = 1f;
@@ -67,6 +84,10 @@ public class MainActivity extends Activity {
                     long d = npPlayer.getDuration();
                     boolean live = npPlayer.isCurrentMediaItemLive() || d == androidx.media3.common.C.TIME_UNSET || d <= 0;
                     boolean playing = npPlayer.getPlayWhenReady() && npPlayer.getPlaybackState() == Player.STATE_READY;
+                    long now = android.os.SystemClock.uptimeMillis(), cp = npPlayer.getCurrentPosition();
+                    int st = npPlayer.getPlaybackState();
+                    if (st == Player.STATE_BUFFERING && npPlayer.getPlayWhenReady()) { if (npBufSince == 0) npBufSince = now; else if (now - npBufSince > 20000) { npReload(); return; } } else npBufSince = 0;
+                    if (playing) { if (cp != npLastPos) { npLastPos = cp; npLastMove = now; } else if (now - npLastMove > 8000) { npReload(); return; } } else npLastMove = now;
                     npJs("pos", (npPlayer.getCurrentPosition() / 1000.0) + "|" + (live ? 0 : d / 1000.0) + "|" + (playing ? 1 : 0));
                 } catch (Exception e) { }
                 npH.postDelayed(this, 500);
@@ -89,16 +110,23 @@ public class MainActivity extends Activity {
                     DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
             npPlayer = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
                     .setMediaSourceFactory(new DefaultMediaSourceFactory(df, ef))
-                    .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 2500, 5000).build())
+                    .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(20000, 60000, 4000, 8000).build())
                     .build();
             npPlayer.setVideoSurfaceView(npSurface);
             npPlayer.addListener(new Player.Listener() {
                 @Override public void onPlaybackStateChanged(int st) {
                     if (st == Player.STATE_BUFFERING) npJs("buf", "");
-                    else if (st == Player.STATE_READY) npJs("play", "");
-                    else if (st == Player.STATE_ENDED) npJs("end", "");
+                    else if (st == Player.STATE_READY) { npRetries = 0; npJs("play", ""); }
+                    else if (st == Player.STATE_ENDED) {
+                        long d = npPlayer.getDuration();
+                        if (npPlayer.isCurrentMediaItemLive() || d == androidx.media3.common.C.TIME_UNSET || d <= 0) npReload(); else npJs("end", "");
+                    }
                 }
-                @Override public void onPlayerError(PlaybackException e) { npJs("err", e.getErrorCodeName()); }
+                @Override public void onPlayerError(PlaybackException e) {
+                    boolean net = e.errorCode >= PlaybackException.ERROR_CODE_IO_UNSPECIFIED && e.errorCode < PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED;
+                    if ((net || e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) && npRetries < 3) { npRetries++; npReload(); return; }
+                    npJs("err", e.getErrorCodeName());
+                }
                 @Override public void onVideoSizeChanged(VideoSize v) {
                     npVW = Math.round(v.width * (v.pixelWidthHeightRatio > 0 ? v.pixelWidthHeightRatio : 1f)); npVH = v.height;
                     npLayout();
@@ -109,7 +137,7 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        npToken = token; npVW = 0; npVH = 0;
+        npToken = token; npVW = 0; npVH = 0; npUrl = url; npMime = mime == null ? "" : mime; npRetries = 0; npLastPos = -1; npLastMove = android.os.SystemClock.uptimeMillis(); npBufSince = 0;
         MediaItem.Builder mb = new MediaItem.Builder().setUri(url);
         if ("hls".equals(mime)) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if ("ts".equals(mime)) mb.setMimeType(MimeTypes.VIDEO_MP2T);
