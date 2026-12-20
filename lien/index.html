@@ -17,6 +17,7 @@ input,textarea{width:100%;padding:14px;border-radius:12px;border:1px solid #232b
 <h1>Envoyer ma playlist</h1><p class="s">Elle arrive toute seule sur ta télé, ton casque ou ton PC.</p>
 <div id="loc" class="p" style="margin-bottom:14px"><button class="go" id="useLoc" style="background:#1f7a4a">📲 Utiliser la playlist de mon appli Kinovra</button><p class="s" style="margin-top:8px">Trouvée sur ce téléphone. Ou saisis-en une autre ci-dessous.</p></div>
 <div id="rcv" class="p" style="text-align:center"><p id="rmsg" style="font-size:18px">Réception de ta playlist…</p><a id="ropen" class="go" style="display:none;text-decoration:none;padding:16px;margin-top:12px" href="/app/">Ouvrir Kinovra</a></div>
+<div id="codeBox" class="p" style="display:none;margin-bottom:14px"><label>Code affiché sur ta télé ou ton casque</label><input id="cd" placeholder="XXXXX-XXXXX" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" style="font-size:22px;letter-spacing:2px;text-align:center"><button class="go" id="cdGo" style="margin-top:10px">Valider le code</button><div class="m" id="cdMsg"></div></div>
 <div id="snd">
 <div class="tabs"><button class="on" data-p="m">Lien M3U</button><button data-p="x">Xtream</button></div>
 <div id="m" class="p on"><label>Lien de ta playlist</label><textarea id="u" rows="3" placeholder="https://…/playlist.m3u" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></div>
@@ -50,8 +51,15 @@ if(LOC) $('loc').classList.add('on');
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const say=(t,c)=>{ $('msg').textContent=t; $('msg').className='m '+(c||''); };
-const H=location.hash.slice(1).split('.'); const ID=H[0], KEY=H[1];
-if(!/^[A-Z2-9]{8}$/.test(ID||'')||!KEY){ say('Lien incomplet : scanne à nouveau le QR code affiché sur ta télé.','er'); $('go').disabled=true; }
+let H=location.hash.slice(1).split('.'), ID=H[0], KEY=H[1];
+const PA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function derive(code){ const c=String(code).toUpperCase().replace(/[^A-Z2-9]/g,''), base=await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('kinovra-pair-v1'),iterations:100000,hash:'SHA-256'},base,320));
+  return {id:[...bits.slice(32,40)].map(v=>PA[v%32]).join(''), key:b64u(bits.slice(0,32))}; }
+if(!RECV&&(!/^[A-Z2-9]{8}$/.test(ID||'')||!KEY)){ $('go').disabled=true; $('useLoc').disabled=true; $('codeBox').style.display='block'; $('snd').style.opacity='.45'; $('loc').style.opacity='.45';
+  $('cdGo').onclick=async()=>{ const c=$('cd').value.replace(/[^A-Za-z2-9]/g,''); if(c.length!==10){ $('cdMsg').textContent='Le code a 10 caractères (lettres et chiffres).'; $('cdMsg').className='m er'; return; }
+    $('cdMsg').textContent='Vérification…'; $('cdMsg').className='m'; const d=await derive(c); ID=d.id; KEY=d.key;
+    $('cdMsg').textContent='Code accepté ✓ Colle ta playlist ci-dessous.'; $('cdMsg').className='m ok'; $('go').disabled=false; $('useLoc').disabled=false; $('snd').style.opacity='1'; $('loc').style.opacity='1'; }; }
 $('useLoc').onclick=()=>send(Object.assign({},LOC,$('k').value.trim()?{code:$('k').value.trim()}:{}));
 $('go').onclick=()=>{
   const o={}; const code=$('k').value.trim(); if(code) o.code=code;

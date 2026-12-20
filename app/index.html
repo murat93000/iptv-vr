@@ -496,6 +496,7 @@ html.npfs #videoWrap{position:fixed;inset:0;z-index:60;border-radius:0}#clk{colo
   <div id="pPair" class="panel">
     <p style="margin:0 0 8px;color:#c8d0e4;font-size:14px">Scanne ce QR code avec ton téléphone, colle ta playlist sur la page qui s'ouvre : elle arrive ici toute seule.</p>
     <div style="text-align:center"><canvas id="pairCv" width="260" height="260" style="background:#fff;border-radius:10px;max-width:100%"></canvas></div>
+    <div id="pairCode" style="text-align:center;margin:8px 0 0;font-weight:700;font-size:16px"></div>
     <div id="pairSt" style="text-align:center;margin:8px 0;color:#9aa4bd;font-size:14px"></div>
     <div class="row2"><button id="pairNew">Nouveau QR code</button><button id="pairSendBtn">📤 Envoyer ma playlist ailleurs</button></div>
     <div class="row2" style="margin-top:8px"><button id="pairScan">📷 Scanner un QR code</button></div>
@@ -595,7 +596,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.44.1', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.45.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1544,21 +1545,28 @@ $('#pairScan').onclick=async()=>{
    La télé/le casque génère un identifiant + une clé AES. Le QR contient l'adresse de la page téléphone avec ces deux valeurs
    dans la partie « # » (jamais envoyée à un serveur). Le téléphone chiffre sa playlist avec la clé et la dépose 10 min sur le serveur,
    la télé la récupère, la déchiffre et la supprime du serveur. Le serveur ne voit donc jamais les identifiants. */
-const PAIR={id:'',key:null,qr:null,url:'',st:'',t:0,timer:null}; window.__pair=PAIR; window.__my=()=>myPlaylist(); window.__putTo=pairPutTo; window.__setLive=v=>{allLive=v;}; window.__free=()=>freeCheck(); window.__blk=()=>FREE_BLOCK;
+const PAIR={id:'',code:'',codeTxt:'',key:null,qr:null,url:'',st:'',t:0,timer:null}; window.__pair=PAIR; window.__my=()=>myPlaylist(); window.__putTo=pairPutTo; window.__setLive=v=>{allLive=v;}; window.__free=()=>freeCheck(); window.__blk=()=>FREE_BLOCK;
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 function pairUi(){
-  const st=$('#pairSt'); if(st) st.textContent=PAIR.st;
+  const st=$('#pairSt'); if(st) st.textContent=PAIR.st; const pc=$('#pairCode'); if(pc) pc.textContent=PAIR.codeTxt?'Ou tape ce code sur kinovra.fr/lien : '+PAIR.codeTxt:'';
   const cv=$('#pairCv'); if(cv&&PAIR.qr){ const n=PAIR.qr.getModuleCount(), k=Math.floor(cv.width/(n+4)), o=Math.floor((cv.width-n*k)/2), c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.fillStyle='#000'; for(let r=0;r<n;r++) for(let q=0;q<n;q++) if(PAIR.qr.isDark(r,q)) c.fillRect(o+q*k,o+r*k,k,k); }
   try{ if(lob.visible&&L.tab==='pair') lobDraw(); }catch(e){}
 }
 function pairStop(){ if(PAIR.timer){ clearInterval(PAIR.timer); PAIR.timer=null; } }
+const PAIR_A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function pairDerive(code){ // code saisi → identifiant serveur (8 car.) + clé AES (32 octets), identique côté téléphone
+  const c=String(code).toUpperCase().replace(/[^A-Z2-9]/g,''), base=await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('kinovra-pair-v1'),iterations:100000,hash:'SHA-256'},base,320));
+  return {id:[...bits.slice(32,40)].map(v=>PAIR_A[v%32]).join(''), raw:bits.slice(0,32)};
+}
+window.__pairDerive=pairDerive; window.__pairStart=()=>pairStart();
 async function pairStart(){
   pairStop(); PAIR.st='Préparation…'; PAIR.qr=null; pairUi();
   try{
     if(!window.qrcode) await new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src='lib/qrcode.js'; e.onload=ok; e.onerror=ko; document.head.appendChild(e); });
-    const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r=crypto.getRandomValues(new Uint8Array(8)); PAIR.id=[...r].map(v=>A[v%32]).join('');
-    const raw=crypto.getRandomValues(new Uint8Array(32)); PAIR.key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+    const cr=crypto.getRandomValues(new Uint8Array(10)); PAIR.code=[...cr].map(v=>PAIR_A[v%32]).join(''); PAIR.codeTxt=PAIR.code.slice(0,5)+'-'+PAIR.code.slice(5);
+    const dv=await pairDerive(PAIR.code), raw=dv.raw; PAIR.id=dv.id; PAIR.key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
     const q=qrcode(0,'M'); PAIR.url='https://kinovra.fr/lien/#'+PAIR.id+'.'+b64u(raw); q.addData(PAIR.url); q.make(); PAIR.qr=q;
     PAIR.st='En attente de ton téléphone…'; PAIR.t=Date.now(); pairUi();
     const id=PAIR.id; PAIR.timer=setInterval(()=>pairPoll(id),2500);
@@ -3614,12 +3622,12 @@ function lobDraw(){
     head('Ajouter une playlist','Avec ton téléphone : rien à taper au clavier');
     const n=PAIR.qr?PAIR.qr.getModuleCount():0, S=520, k=n?Math.floor(S/(n+4)):0, o=n?Math.floor((S-n*k)/2):0, qx=cx+10, qy=150;
     rr(x,qx,qy,S,S,18,'#fff'); if(n){ x.fillStyle='#000'; for(let r=0;r<n;r++) for(let q=0;q<n;q++) if(PAIR.qr.isDark(r,q)) x.fillRect(qx+o+q*k,qy+o+r*k,k,k); }
-    x.fillStyle='#fff'; x.font='700 32px system-ui,sans-serif'; x.fillText('1. Scanne le QR code',qx+S+50,190); x.fillText('avec l\'appareil photo du téléphone',qx+S+50,232);
-    x.fillText('2. Colle ta playlist (lien M3U',qx+S+50,320); x.fillText('ou identifiants Xtream)',qx+S+50,362);
-    x.fillText('3. Appuie sur Envoyer',qx+S+50,450);
+    x.fillStyle='#fff'; x.font='700 32px system-ui,sans-serif'; x.fillText('1. Sur ton téléphone, ouvre',qx+S+50,190); x.fillStyle='#7aa2ff'; x.fillText('kinovra.fr/lien',qx+S+50,232);
+    x.fillStyle='#fff'; x.fillText('2. Tape ce code :',qx+S+50,300); x.fillStyle='#ffd166'; x.font='700 56px ui-monospace,Consolas,monospace'; x.fillText(PAIR.codeTxt||'…',qx+S+50,368);
+    x.fillStyle='#fff'; x.font='700 32px system-ui,sans-serif'; x.fillText('3. Colle ta playlist, Envoyer',qx+S+50,450);
     x.fillStyle='#9aa4bd'; x.font='24px system-ui,sans-serif'; x.fillText('Chiffré : même Kinovra ne peut pas lire tes identifiants.',qx+S+50,510);
     x.fillStyle=PAIR.st.indexOf('✓')>0?'#5bd68a':'#ffb454'; x.font='700 30px system-ui,sans-serif'; x.fillText(clip(PAIR.st||'',34),qx+S+50,590);
-    bt('pairnew','Nouveau QR code',qx+S+50,640,360,70,{fs:26});
+    bt('pairnew','Nouveau code',qx+S+50,640,360,70,{fs:26});
   }else if(L.tab==='set'){
     head('Réglages','Image et intelligence artificielle');
     x.fillStyle='#c8d0e4'; x.font='24px system-ui,sans-serif'; x.fillText('Netteté (appliquée à la prochaine entrée en VR) — plus net = plus de charge',cx,190);
