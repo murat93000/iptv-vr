@@ -596,7 +596,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.45.1', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.45.2', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -1585,6 +1585,7 @@ async function pairPoll(id){
 }
 async function pairApply(o){
   if(o.code) try{ await licActivate(String(o.code)); }catch(e){}
+  if(o.proxy&&/^https?:\/\//i.test(String(o.proxy))){ const px=String(o.proxy).trim(); store.proxy=px; store.pstream=true; localStorage.setItem('proxy',px); localStorage.setItem('pstream','1'); try{ $('#inProxy').value=px; $('#inPStream').checked=true; }catch(e){} }
   if(o.m3u){ $('#inUrl').value=String(o.m3u); await loadUrl(String(o.m3u)); }
   else if(o.x&&o.x.h){ $('#xHost').value=String(o.x.h); $('#xUser').value=String(o.x.u||''); $('#xPass').value=String(o.x.p||''); await $('#goX').onclick(); }
   await new Promise(ok=>setTimeout(ok,4000));

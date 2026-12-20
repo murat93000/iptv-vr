@@ -23,6 +23,7 @@ input,textarea{width:100%;padding:14px;border-radius:12px;border:1px solid #232b
 <div id="m" class="p on"><label>Lien de ta playlist</label><textarea id="u" rows="3" placeholder="https://…/playlist.m3u" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></div>
 <div id="x" class="p"><label>Serveur</label><input id="h" placeholder="http://serveur:port" autocapitalize="off" autocorrect="off">
 <label>Identifiant</label><input id="n" autocapitalize="off" autocorrect="off"><label>Mot de passe</label><input id="w" autocapitalize="off" autocorrect="off"></div>
+<label>Adresse du relais / proxy (facultatif, pour le casque)</label><input id="px" placeholder="https://… (laisse vide si tu ne sais pas)" autocapitalize="off" autocorrect="off" spellcheck="false">
 <label>Code Premium (facultatif)</label><input id="k" placeholder="KV-XXXX-XXXX-XXXX" autocapitalize="characters" autocorrect="off">
 <button class="go" id="go">Envoyer</button><div class="m" id="msg"></div>
 </div>
@@ -62,7 +63,7 @@ if(!RECV&&(!/^[A-Z2-9]{8}$/.test(ID||'')||!KEY)){ $('go').disabled=true; $('useL
     $('cdMsg').textContent='Code accepté ✓ Colle ta playlist ci-dessous.'; $('cdMsg').className='m ok'; $('go').disabled=false; $('useLoc').disabled=false; $('snd').style.opacity='1'; $('loc').style.opacity='1'; }; }
 $('useLoc').onclick=()=>send(Object.assign({},LOC,$('k').value.trim()?{code:$('k').value.trim()}:{}));
 $('go').onclick=()=>{
-  const o={}; const code=$('k').value.trim(); if(code) o.code=code;
+  const o={}; const code=$('k').value.trim(); if(code) o.code=code; const px=$('px').value.trim(); if(px) o.proxy=px;
   if(tab==='m'){ const u=$('u').value.trim(); if(!/^https?:\/\//i.test(u)&&!code){ say('Colle le lien de ta playlist (il commence par http).','er'); return; } if(u) o.m3u=u; }
   else{ const h=$('h').value.trim(); if(h){ o.x={h:/^https?:/i.test(h)?h:'http://'+h,u:$('n').value.trim(),p:$('w').value}; } else if(!code){ say('Entre le serveur, l\'identifiant et le mot de passe.','er'); return; } }
   send(o);
