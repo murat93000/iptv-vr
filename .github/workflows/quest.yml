@@ -37,6 +37,14 @@ jobs:
         run: |
           echo "$KS_B64" | base64 -d > android.keystore
           (yes | bubblewrap update --skipVersionUpgrade) || true
+          # relais local intégré (même code que l'APK Android) : lit les flux http du fournisseur
+          mkdir -p app/src/main/java/fr/kinovra/quest && cp relay/*.java app/src/main/java/fr/kinovra/quest/
+          sed -i "0,/dependencies {/s//dependencies {\n    implementation 'com.squareup.okhttp3:okhttp:4.12.0'/" app/build.gradle
+          M=app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><application#' $M
+          grep -q "android.permission.INTERNET" $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET" /><application#' $M
+          sed -i 's#</application>#<service android:name="fr.kinovra.quest.ProxyService" android:exported="false" android:foregroundServiceType="dataSync" /><provider android:name="fr.kinovra.quest.RelayInit" android:authorities="fr.kinovra.quest.relayinit" android:exported="false" /></application>#' $M
+          grep -n "ProxyService\|okhttp" $M app/build.gradle
           (yes | bubblewrap build --skipPwaValidation)
           ls -la
           cp app-release-signed.apk ../Kinovra-Quest.apk

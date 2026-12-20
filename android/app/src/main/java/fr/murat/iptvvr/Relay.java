@@ -27,6 +27,7 @@ final class Relay {
     static Map<String, String> cors() {
         Map<String, String> c = new HashMap<>();
         c.put("Access-Control-Allow-Origin", "*");
+        c.put("Access-Control-Allow-Private-Network", "true");
         c.put("Access-Control-Allow-Headers", "*");
         c.put("Access-Control-Allow-Methods", "GET,HEAD,OPTIONS");
         c.put("Access-Control-Expose-Headers", "Content-Length,Content-Range,Content-Type");

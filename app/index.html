@@ -596,7 +596,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.45.2', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.46.0', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -4024,6 +4024,10 @@ async function autoServer(){
     const px=location.origin+location.pathname.replace(/[^/]*$/,'')+'__p?t=1&url=';
     store.proxy=px; store.pstream=true; localStorage.setItem('proxy',px); localStorage.setItem('pstream','1');
     $('#inProxy').value=px; $('#inPStream').checked=true; store.server=true; return;
+  }
+  if(QAPP||/OculusBrowser|Quest/i.test(navigator.userAgent)){ /* appli Quest : relais local intégré à l'APK (127.0.0.1) */
+    try{ const r=await fetch('http://127.0.0.1:8123/__iptvvr.json',{cache:'no-store'}); const j=r.ok&&await r.json();
+      if(j&&j.proxy){ store.proxy=j.proxy; store.pstream=true; localStorage.setItem('proxy',j.proxy); localStorage.setItem('pstream','1'); try{ $('#inProxy').value=j.proxy; $('#inPStream').checked=true; }catch(e){} store.server=true; return; } }catch(e){}
   }
   try{
     const q=new URLSearchParams(location.search).get('k'); if(q) localStorage.setItem('pk',q);
