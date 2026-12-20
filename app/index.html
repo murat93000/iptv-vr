@@ -596,7 +596,7 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<div style="padding:32px
 <script>
 (()=>{
 'use strict';
-const APP_VERSION='1.45.0', APP_BUILD='2026-12-16 00:10';
+const APP_VERSION='1.45.1', APP_BUILD='2026-12-16 00:10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -627,7 +627,7 @@ const list=$('#list'), inner=$('#inner');
 const params=new URLSearchParams(location.search);
 
 /* ---------- détection de l'appareil ---------- */
-const AUTO_TV=/(SMART-?TV|SmartTV|Tizen|Web0S|WebOS|HbbTV|NetCast|VIDAA|BRAVIA|AFT[A-Z]|Android TV|GoogleTV|CrKey|Roku|AppleTV)/i.test(navigator.userAgent)||params.get('tv')==='1'||(!!window.IPTVAndroid&&navigator.maxTouchPoints===0);
+const AUTO_TV=/(SMART-?TV|SmartTV|Tizen|Web0S|WebOS|HbbTV|NetCast|VIDAA|BRAVIA|AFT[A-Z]|Android TV|GoogleTV|CrKey|Roku|AppleTV)/i.test(navigator.userAgent)||params.get('tv')==='1'||(!!window.IPTVAndroid&&navigator.maxTouchPoints===0&&!/OculusBrowser|Quest|Pico/i.test(navigator.userAgent));
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 let isTV=false, ROW=56, vrHint='';
 function setHint(){
@@ -982,7 +982,7 @@ function safePlay(){ video.play().catch(err=>{ if(err&&err.name==='NotAllowedErr
 
 let tsPlayer=null, tsInfo=null, curKind='';
 /* ---------- lecteur natif Android (ExoPlayer) : la vidéo est dessinée derrière la page, comme IPTV Smarters ---------- */
-const NP=(window.IPTVAndroid&&window.IPTVAndroid.npPlay&&localStorage.getItem('npOff')!=='1')?window.IPTVAndroid:null;
+const NP=(window.IPTVAndroid&&window.IPTVAndroid.npPlay&&localStorage.getItem('npOff')!=='1'&&!/OculusBrowser|Quest|Pico/i.test(navigator.userAgent))?window.IPTVAndroid:null;
 const npSideOpen=()=>document.documentElement.classList.contains('npside');
 function npSide(on){
   const h=document.documentElement; clearTimeout(npSideT);
