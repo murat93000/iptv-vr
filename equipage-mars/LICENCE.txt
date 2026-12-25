@@ -1,0 +1,3 @@
+Équipage Mars © 2026. Tous droits réservés.
+Copie, modification et redistribution interdites sans accord écrit.
+Bibliothèques three.js et PeerJS : licence MIT, voir les fichiers joints.

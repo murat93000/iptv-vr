@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Équipage Mars, un vaisseau à piloter à deux en VR</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Un jeu VR coopératif gratuit, dans le navigateur du casque. Pilote un vaisseau à deux sur Mars, affronte les tempêtes et améliore ta base.">
+<meta property="og:title" content="Équipage Mars"><meta property="og:description" content="Un vaisseau, deux joueurs, une planète en colère. Jeu VR gratuit dans le navigateur du casque."><meta property="og:image" content="https://equipage-mars.pages.dev/presentation/partage.jpg"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07060a">
+<style>
+@font-face{font-family:Saira;src:url(saira.woff2) format("woff2");font-weight:100 900;font-stretch:50% 125%;font-display:swap}
+:root{--nuit:#07060a;--rouille:#4a1d0d;--sable:#e3a673;--coque:#f3e9db;--joint:#e8571f;--visiere:#8fe3cf;--metal:#c6c9c8;--encre:#1b1512}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:400 1.125rem/1.6 Saira,system-ui,sans-serif;color:var(--coque);background:var(--nuit)}
+img{display:block;width:100%;height:auto}
+h1,h2,h3{line-height:1.02;margin:0;text-wrap:balance}
+h1{font-weight:800;font-stretch:122%;font-size:clamp(2.7rem,8.6vw,7rem);letter-spacing:-.025em}
+h2{font-weight:750;font-stretch:115%;font-size:clamp(1.9rem,4.6vw,3.6rem);letter-spacing:-.015em}
+h3{font-weight:700;font-size:1.3rem;line-height:1.25}
+p{margin:0;max-width:62ch}
+.in{width:min(100% - 2.5rem,75rem);margin-inline:auto}
+.jouer{display:inline-block;padding:.85em 1.5em;background:var(--joint);color:#170702;font-weight:750;font-size:1.15rem;text-decoration:none;border-radius:6px}
+.jouer:hover{background:#ff7340}a:focus-visible{outline:3px solid var(--visiere);outline-offset:4px}
+.haut{position:relative;min-height:min(100svh,62rem);display:grid;align-items:end;overflow:hidden}
+.haut picture,.haut img{position:absolute;inset:0;width:100%;height:100%}.haut img{object-fit:cover;object-position:62% 40%}
+.haut:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#07060af2 6%,#07060a99 42%,#07060a00 72%)}
+.haut .in{position:relative;z-index:1;padding-block:3rem 3.5rem;display:grid;gap:1.4rem}
+.haut p{font-size:clamp(1.15rem,2vw,1.45rem);line-height:1.45;max-width:36ch}
+.scene .in{padding-block:clamp(2.5rem,6vw,5rem);display:grid;gap:1rem clamp(2rem,6vw,6rem)}
+@media(min-width:56rem){.scene .in{grid-template-columns:5fr 6fr}}
+.air{background:var(--rouille)}.sol{background:var(--sable);color:var(--encre)}.sol a{color:inherit}.base{background:var(--metal);color:var(--encre)}
+.air,.sol{transition:none}
+.paire{display:grid;gap:3px}@media(min-width:48rem){.paire{grid-template-columns:1fr 1fr}}
+.paire figure{margin:0}.paire img{aspect-ratio:16/10;object-fit:cover}
+.paire figcaption{padding:1.4rem max(1.25rem,calc((100vw - 75rem)/2)) 2.8rem;text-wrap:pretty}@media(min-width:48rem){.paire figure+figure figcaption{padding-left:1.5rem}.paire figure:first-child figcaption{padding-right:2rem}}
+.paire figcaption h3{margin-bottom:.35rem}
+.cmd{background:var(--encre)}.cmd>.in{padding-block:clamp(3rem,7vw,5.5rem);display:grid;gap:2.5rem}
+.postes{display:grid;gap:2.5rem clamp(2rem,5vw,4.5rem)}@media(min-width:56rem){.postes{grid-template-columns:repeat(3,1fr)}}
+dl{margin:.9rem 0 0;display:grid;gap:.7rem}dl div{border-top:1px solid #5a4a40;padding-top:.6rem}dt{color:var(--visiere);font-weight:600}dd{margin:0}
+.etapes{margin:0;padding:0;list-style:none;counter-reset:e;display:grid;gap:1.5rem 2.5rem}@media(min-width:48rem){.etapes{grid-template-columns:repeat(2,1fr)}}
+.etapes li{counter-increment:e;display:grid;grid-template-columns:2.6rem 1fr}.etapes li:before{content:counter(e);font-weight:800;font-stretch:120%;font-size:1.9rem;line-height:1;color:var(--joint)}
+.ques{background:var(--coque);color:var(--encre)}.ques .in{padding-block:clamp(3rem,7vw,5.5rem);display:grid;gap:1.6rem}
+details{border-top:2px solid var(--encre);padding:.9rem 0}summary{cursor:pointer;font-weight:700;font-size:1.2rem}summary:focus-visible{outline:3px solid var(--joint);outline-offset:4px}details p{padding-top:.5rem}
+.fin{background:var(--joint);color:#170702}.fin .in{padding-block:clamp(3rem,7vw,5rem);display:grid;gap:1.4rem;justify-items:start}.fin .jouer{background:#170702;color:var(--coque)}.fin .jouer:hover{background:#3a1508}.fin a:focus-visible{outline-color:#170702}
+footer a{color:inherit}footer{padding:1.6rem 0;font-size:1rem;color:#c9bbae}
+#alt{position:fixed;right:1.1rem;top:50%;translate:0 -50%;height:46vh;width:2px;background:#ffffff73;mix-blend-mode:normal;box-shadow:0 0 0 1px #0004;z-index:5}
+#alt b{position:absolute;right:0;top:0;translate:0 -50%;white-space:nowrap;background:var(--nuit);color:var(--visiere);font-weight:650;font-size:1rem;line-height:1;padding:.5em .65em;border-radius:4px;font-variant-numeric:tabular-nums}
+@media(max-width:68rem){#alt{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<div id="alt" aria-hidden="true"><b>70 km</b></div>
+<header class="haut" data-alt="70000"><picture><source media="(max-width:700px)" srcset="espace-s.webp"><img src="espace.webp" width="1600" height="900" alt="Vue du cockpit en orbite : la lune Phobos derrière la vitre, un petit martien et une balle flottent en apesanteur." fetchpriority="high"></picture>
+<div class="in"><h1>Équipage Mars</h1><p>Un vaisseau, deux joueurs, une planète en colère. Jeu VR gratuit, dans le navigateur de ton casque.</p><div><a class="jouer" href="../">Jouer maintenant</a></div></div></header>
+<main>
+<section class="scene air" data-alt="4000"><img src="duo.webp" srcset="duo-s.webp 800w,duo.webp 1200w" sizes="100vw" width="1200" height="750" loading="lazy" alt="L'équipier en combinaison blanche et casque orange, assis aux commandes de la tourelle.">
+<div class="in"><h2>L'un pilote, l'autre tire</h2><p>Vous partagez le même cockpit, dans la même pièce ou chacun chez soi. Vous voyez les mains de l'autre bouger et vous vous parlez au micro. Tous les leviers, boutons et écrans fonctionnent. Seul, le pilote automatique t'aide.</p></div></section>
+<section class="scene air" data-alt="300"><img src="tornade.webp" srcset="tornade-s.webp 800w,tornade.webp 1600w" sizes="100vw" width="1600" height="900" loading="lazy" alt="Une tornade traverse les dunes devant le vaisseau.">
+<div class="in"><h2>La météo est ton pire ennemi</h2><p>Tornades, orages, brouillard épais, pluie de météorites, tempêtes de neige. Le jour se lève, la nuit tombe, et des créatures volent autour du vaisseau. Certaines sont paisibles.</p></div></section>
+<section class="scene sol" data-alt="0"><img src="sortie.webp" srcset="sortie-s.webp 800w,sortie.webp 1200w" sizes="100vw" width="1200" height="750" loading="lazy" alt="Un joueur en combinaison devant le vaisseau posé, rampe ouverte.">
+<div class="in"><h2>Pose-toi et sors</h2><p>Enfile la combinaison, passe le sas et descends la rampe. Ramasse des cristaux, surveille ton oxygène et reviens à bord avant qu'il n'en reste plus.</p></div></section>
+<section class="base" data-alt="0"><div class="paire">
+<figure><img src="controle.webp" srcset="controle-s.webp 800w,controle.webp 1600w" sizes="(min-width:48rem) 50vw,100vw" width="1600" height="900" loading="lazy" alt="La salle de contrôle : une carte de Mars en hologramme et le robot Robi."><figcaption><h3>La salle de contrôle</h3>Choisis une mission, touche la carte de Mars pour régler ta destination et lis la météo à venir.</figcaption></figure>
+<figure><img src="hangar.webp" srcset="hangar-s.webp 800w,hangar.webp 1600w" sizes="(min-width:48rem) 50vw,100vw" width="1600" height="900" loading="lazy" alt="Le hangar : une maquette du vaisseau entre deux bras robots."><figcaption><h3>Le hangar</h3>Dépense tes cristaux pour les moteurs, le blindage ou les canons, et repeins le vaisseau.</figcaption></figure></div></section>
+<section class="cmd" id="commandes" data-alt="0"><div class="in"><h2>Les commandes</h2>
+<div class="postes">
+<div><h3>Piloter, à gauche</h3><dl><div><dt>Joystick droit</dt><dd>Diriger le vaisseau</dd></div><div><dt>Joystick gauche</dt><dd>Régler les gaz</dd></div><div><dt>B et A</dt><dd>Monter et descendre</dd></div><div><dt>Clic sur un joystick</dt><dd>Recentrer la vue</dd></div></dl></div>
+<div><h3>Tourelle, à droite</h3><dl><div><dt>Joysticks</dt><dd>Viser</dd></div><div><dt>Gâchette</dt><dd>Tirer</dd></div><div><dt>Y</dt><dd>Lancer le scanner</dd></div></dl></div>
+<div><h3>Debout et à pied</h3><dl><div><dt>Joystick gauche</dt><dd>Marcher, et courir en cliquant dessus</dd></div><div><dt>Joystick droit</dt><dd>Tourner</dd></div><div><dt>A et B</dt><dd>Sauter et s'accroupir</dd></div><div><dt>Gâchette droite</dt><dd>Tirer, une fois dehors</dd></div></dl></div>
+</div>
+<div class="postes"><div><h3>Partout</h3><dl><div><dt>Toucher du doigt ou gâchette</dt><dd>Appuyer sur un bouton</dd></div><div><dt>Poignée de la manette</dt><dd>Attraper un levier ou un objet</dd></div></dl></div>
+<div><h3>Manette gauche</h3><dl><div><dt>X</dt><dd>Changer de place ou se lever</dd></div><div><dt>Y maintenu</dt><dd>Allumer ou couper le micro</dd></div></dl></div>
+<div><h3>Décoller</h3><dl><div><dt>Dans l'ordre</dt><dd>Batterie, pompes, moteurs, amarres, puis pousse les gaz</dd></div><div><dt>Pour rentrer</dt><dd>Bouton Retour base, au milieu du tableau de bord</dd></div></dl></div></div></div></section>
+<section class="ques" id="deux"><div class="in"><h2>Jouer à deux</h2>
+<ol class="etapes"><li><div><h3>Ouvrez la même page</h3><p>Dans les deux casques, avec Meta Quest Browser.</p></div></li><li><div><h3>L'un crée la partie</h3><p>« Jouer à deux », puis « Créer la partie ». Un code à 5 chiffres s'affiche.</p></div></li><li><div><h3>L'autre la rejoint</h3><p>Il tape le code, puis « Rejoindre ».</p></div></li><li><div><h3>Activez le micro, puis entrez en VR</h3><p>Dans la même pièce, laissez le micro coupé pour éviter l'écho.</p></div></li></ol>
+<div><details><summary>Quels casques sont compatibles ?</summary><p>Le jeu est testé sur Meta Quest 2 et Quest 3, avec les manettes. On peut aussi l'essayer sans casque, sur ordinateur ou téléphone, avec « Jouer sur cet écran ».</p></details>
+<details><summary>Faut-il installer quelque chose ?</summary><p>Non, ni installation ni compte. Il faut seulement une connexion Internet.</p></details>
+<details><summary>Ma progression est-elle gardée ?</summary><p>Oui, les cristaux et les améliorations restent dans le navigateur du casque qui crée la partie. Effacer les données du navigateur les supprime.</p></details>
+<details><summary>L'image n'est pas fluide, que faire ?</summary><p>Choisis « Graphismes : légers » avant d'entrer en VR.</p></details>
+<details><summary>J'ai le mal des transports en VR</summary><p>Le vaisseau tremble et tourne. Commence assis, avec le pilote automatique, et retire le casque dès que tu te sens mal.</p></details>
+<details id="probleme"><summary>Comment signaler un problème ?</summary><p>Écris à <a class="mel" href="#probleme">l'équipe du jeu</a>. Indique ton casque, ce que tu faisais et ce qui s'est passé.</p></details>
+<details><summary>Qui peut m'entendre ?</summary><p>Seulement ton équipier, et seulement si tu actives ton micro. La voix est chiffrée et le jeu ne l'enregistre pas.</p></details></div></div></section>
+<section class="fin"><div class="in"><h2>Le vaisseau est prêt</h2><p>Ouvre cette page dans ton casque : equipage-mars.pages.dev</p><a class="jouer" href="../">Jouer maintenant</a></div></section></main>
+<footer><div class="in">Équipage Mars © 2026. Jeu en français. Images prises dans le jeu. <a class="mel" href="#probleme">Signaler un problème</a></div></footer>
+<script>
+const b=document.querySelector('#alt b'),s=[...document.querySelectorAll('[data-alt]')];let w=0;
+function f(){w=0;const m=innerHeight/2,d=document.documentElement;let a=0;const c=s.map(e=>{const r=e.getBoundingClientRect();return[r.top+r.height/2,+e.dataset.alt]});if(m<=c[0][0])a=c[0][1];else for(let i=1;i<c.length;i++)if(m<=c[i][0]){const k=(m-c[i-1][0])/(c[i][0]-c[i-1][0]),p=Math.log(c[i-1][1]+1),q=Math.log(c[i][1]+1);a=Math.exp(p+(q-p)*k)-1;break}
+b.textContent=a>=1000?(a/1000).toFixed(a<9950?1:0).replace('.',',')+' km':Math.round(a)+' m';b.style.top=100-Math.log(a+1)/Math.log(70001)*100+'%'}
+// adresse assemblée ici pour limiter le spam
+const ad=['mkmurat3','gmail.com'].join(String.fromCharCode(64));document.querySelectorAll('.mel').forEach(e=>{e.href='mailto:'+ad+'?subject='+encodeURIComponent('Équipage Mars : problème');if(e.closest('details'))e.textContent=ad});
+const g=()=>w||=requestAnimationFrame(f);addEventListener('scroll',g,{passive:true});addEventListener('resize',g);addEventListener('load',f);f();
+</script></body></html>
