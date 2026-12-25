@@ -38,7 +38,7 @@ dl{margin:.9rem 0 0;display:grid;gap:.7rem}dl div{border-top:1px solid #5a4a40;p
 .etapes{margin:0;padding:0;list-style:none;counter-reset:e;display:grid;gap:1.5rem 2.5rem}@media(min-width:48rem){.etapes{grid-template-columns:repeat(2,1fr)}}
 .etapes li{counter-increment:e;display:grid;grid-template-columns:2.6rem 1fr}.etapes li:before{content:counter(e);font-weight:800;font-stretch:120%;font-size:1.9rem;line-height:1;color:var(--joint)}
 .ques{background:var(--coque);color:var(--encre)}.ques .in{padding-block:clamp(3rem,7vw,5.5rem);display:grid;gap:1.6rem}
-details{border-top:2px solid var(--encre);padding:.9rem 0}summary{cursor:pointer;font-weight:700;font-size:1.2rem}summary:focus-visible{outline:3px solid var(--joint);outline-offset:4px}details p{padding-top:.5rem}
+details{border-top:2px solid var(--encre);padding:.9rem 0}summary{cursor:pointer;font-weight:700;font-size:1.2rem}summary:focus-visible{outline:3px solid var(--joint);outline-offset:4px}details p{padding-top:.5rem}#refus{font:650 1rem/1 Saira,system-ui,sans-serif;padding:.75em 1em;border:2px solid var(--encre);border-radius:6px;background:none;color:var(--encre);cursor:pointer}
 .fin{background:var(--joint);color:#170702}.fin .in{padding-block:clamp(3rem,7vw,5rem);display:grid;gap:1.4rem;justify-items:start}.fin .jouer{background:#170702;color:var(--coque)}.fin .jouer:hover{background:#3a1508}.fin a:focus-visible{outline-color:#170702}
 footer a{color:inherit}footer{padding:1.6rem 0;font-size:1rem;color:#c9bbae}
 #alt{position:fixed;right:1.1rem;top:50%;translate:0 -50%;height:46vh;width:2px;background:#ffffff73;mix-blend-mode:normal;box-shadow:0 0 0 1px #0004;z-index:5}
@@ -75,6 +75,7 @@ footer a{color:inherit}footer{padding:1.6rem 0;font-size:1rem;color:#c9bbae}
 <details><summary>Ma progression est-elle gardée ?</summary><p>Oui, les cristaux et les améliorations restent dans le navigateur du casque qui crée la partie. Effacer les données du navigateur les supprime.</p></details>
 <details><summary>L'image n'est pas fluide, que faire ?</summary><p>Choisis « Graphismes : légers » avant d'entrer en VR.</p></details>
 <details><summary>J'ai le mal des transports en VR</summary><p>Le vaisseau tremble et tourne. Commence assis, avec le pilote automatique, et retire le casque dès que tu te sens mal.</p></details>
+<details id="mesure"><summary>Quelles données sont mesurées ?</summary><p>Le jeu compte les parties, le temps joué, le type d'appareil, le pays et quelques étapes comme le décollage. Cela sert seulement à améliorer le jeu. Pas de nom, pas d'adresse IP enregistrée, pas de publicité, et rien n'est transmis à des tiers. Un numéro tiré au hasard, gardé 13 mois au plus dans le navigateur, évite de compter deux fois la même personne. Les chiffres sont hébergés en Europe et effacés après 25 mois.</p><p><button id="refus" type="button"></button></p></details>
 <details id="probleme"><summary>Comment signaler un problème ?</summary><p>Écris à <a class="mel" href="#probleme">l'équipe du jeu</a>. Indique ton casque, ce que tu faisais et ce qui s'est passé.</p></details>
 <details><summary>Qui peut m'entendre ?</summary><p>Seulement ton équipier, et seulement si tu actives ton micro. La voix est chiffrée et le jeu ne l'enregistre pas.</p></details></div></div></section>
 <section class="fin"><div class="in"><h2>Le vaisseau est prêt</h2><p>Ouvre cette page dans ton casque : equipage-mars.pages.dev</p><a class="jouer" href="../">Jouer maintenant</a></div></section></main>
@@ -85,5 +86,7 @@ function f(){w=0;const m=innerHeight/2,d=document.documentElement;let a=0;const 
 b.textContent=a>=1000?(a/1000).toFixed(a<9950?1:0).replace('.',',')+' km':Math.round(a)+' m';b.style.top=100-Math.log(a+1)/Math.log(70001)*100+'%'}
 // adresse assemblée ici pour limiter le spam
 const ad=['mkmurat3','gmail.com'].join(String.fromCharCode(64));document.querySelectorAll('.mel').forEach(e=>{e.href='mailto:'+ad+'?subject='+encodeURIComponent('Équipage Mars : problème');if(e.closest('details'))e.textContent=ad});
+const no=()=>{let n=0;try{n=localStorage.getItem('em-nostat')=='1'}catch{}document.getElementById('refus').textContent=n?'Mesure refusée. L\'accepter de nouveau':'Refuser la mesure sur cet appareil';return n};document.getElementById('refus').onclick=()=>{try{localStorage.setItem('em-nostat',no()?'0':'1');localStorage.removeItem('em-id')}catch{}no()};
+if(location.hash=='#mesure')document.getElementById('mesure').open=true;if(!no()&&/^(equipage-mars\.pages\.dev|kinovra\.fr)$/.test(location.hostname))navigator.sendBeacon?.('https://equipage-mars.pages.dev/api/jeu','{"t":"v","g":"presentation"}');
 const g=()=>w||=requestAnimationFrame(f);addEventListener('scroll',g,{passive:true});addEventListener('resize',g);addEventListener('load',f);f();
 </script></body></html>
